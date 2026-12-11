@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "AccessControl": {
+      "title": "AccessControl",
+      "description": "Bootstrap document locking the first authorized Google account as Chief Admin.",
+      "type": "object",
+      "properties": {
+        "chiefAdminUid": {
+          "type": "string",
+          "description": "Firebase UID of the Chief Admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["chiefAdminUid", "createdAt"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Google account authorized to access the Rafiqraju Cadet School admissions app.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase Google email address matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["CHIEF_ADMIN", "STAFF"],
+          "description": "Authorization role."
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID once the user signs in, or empty string."
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID of the admin who authorized this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["email", "displayName", "role", "uid", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "Area": {
+      "title": "Area",
+      "description": "Admission catchment area managed in Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Area display name in Bengali."
+        },
+        "normalizedName": {
+          "type": "string",
+          "description": "Trimmed lowercase area name used for duplicate prevention."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the authorized user who created the area."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of the authorized user who last updated the area."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["name", "normalizedName", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student admission lead record for Rafiqraju Cadet School.",
+      "type": "object",
+      "properties": {
+        "studentName": {
+          "type": "string",
+          "description": "Student full name."
+        },
+        "studentClass": {
+          "type": "string",
+          "description": "Student class/grade from Play and Nursery through Class 10."
+        },
+        "fatherName": {
+          "type": "string",
+          "description": "Father full name."
+        },
+        "motherName": {
+          "type": "string",
+          "description": "Mother full name."
+        },
+        "areaId": {
+          "type": "string",
+          "description": "Reference ID of the area at time of creation, or empty string."
+        },
+        "areaName": {
+          "type": "string",
+          "description": "Preserved area name snapshot so deleting an area never removes student area info."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "Guardian mobile number."
+        },
+        "admissionChance": {
+          "type": "string",
+          "enum": ["CONFIRMED", "CONSIDERING", "NOT_SURE"],
+          "description": "Admission likelihood status."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the authorized user who created the record."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID of the authorized user who last updated the record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "studentName",
+        "studentClass",
+        "fatherName",
+        "motherName",
+        "areaId",
+        "areaName",
+        "mobileNumber",
+        "admissionChance",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AccessControl" },
+      "description": "Singleton access_control document identifying the Chief Admin UID."
+    },
+    "/authorized_users/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Authorized Google accounts keyed by lowercase email."
+    },
+    "/areas/{areaId}": {
+      "schema": { "$ref": "#/entities/Area" },
+      "description": "Shared catchment areas accessible only to authorized school users."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Shared student admission records accessible only to authorized school users."
+    }
+  }
+}

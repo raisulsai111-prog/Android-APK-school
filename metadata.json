@@ -1,0 +1,6 @@
+{
+  "name": "রফিকরাজু ক্যাডেট স্কুল",
+  "description": "রফিকরাজু ক্যাডেট স্কুলের অনলাইন শিক্ষার্থী ভর্তি তথ্য ব্যবস্থাপনা অ্যাপ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

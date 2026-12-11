@@ -1,0 +1,89 @@
+<resources>
+    <string name="app_name">রফিকরাজু ক্যাডেট স্কুল</string>
+    <string name="school_motto">শিক্ষাই জাতির মেরুদন্ড</string>
+    <string name="school_branch">কৈয়াদী বাজার শাখা • স্থাপিতঃ ২০২২ইং</string>
+    <string name="app_subtitle">অনলাইন শিক্ষার্থী ভর্তি তথ্য ব্যবস্থাপনা</string>
+
+    <!-- Authentication & Access Control -->
+    <string name="sign_in_with_google">গুগল অ্যাকাউন্ট দিয়ে প্রবেশ করুন</string>
+    <string name="sign_in_subtitle">নিরাপদ ক্লাউড ডেটাবেজে প্রবেশ করতে অনুমোদিত গুগল অ্যাকাউন্ট দিয়ে সাইন ইন করুন। প্রথম প্রবেশকারী অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে প্রধান প্রশাসক হিসেবে নিবন্ধিত হবে।</string>
+    <string name="checking_access">অনুমতি যাচাই করা হচ্ছে…</string>
+    <string name="access_denied_title">প্রবেশের অনুমোদন নেই</string>
+    <string name="access_denied_message">আপনার গুগল অ্যাকাউন্টটি এখনও অনুমোদিত নয়। অনুগ্রহ করে প্রধান প্রশাসকের সাথে যোগাযোগ করে আপনার ইমেইলটি যুক্ত করান।</string>
+    <string name="logout">লগআউট করুন</string>
+    <string name="switch_account">অন্য অ্যাকাউন্ট দিয়ে চেষ্টা করুন</string>
+    <string name="role_chief_admin">প্রধান প্রশাসক</string>
+    <string name="role_staff">অনুমোদিত ব্যবহারকারী</string>
+
+    <!-- 4 Main Navigation Tabs -->
+    <string name="nav_dashboard">ড্যাশবোর্ড</string>
+    <string name="nav_add_student">নতুন শিক্ষার্থী</string>
+    <string name="nav_student_list">শিক্ষার্থী তালিকা</string>
+    <string name="nav_areas">এলাকা</string>
+
+    <!-- Top Bar & Connection -->
+    <string name="offline_banner">ইন্টারনেট সংযোগ বিচ্ছিন্ন — অফলাইনে সংরক্ষিত তথ্য দেখা যাচ্ছে, সংযোগ ফিরলে স্বয়ংক্রিয়ভাবে সিঙ্ক হবে।</string>
+    <string name="online_badge">অনলাইন</string>
+    <string name="offline_badge">অফলাইন</string>
+    <string name="account_menu_cd">অ্যাকাউন্ট ও ব্যবস্থাপনা</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_header_title">ভর্তি পরিসংখ্যান</string>
+    <string name="total_students">মোট শিক্ষার্থী</string>
+    <string name="chance_confirmed">ভর্তি নিশ্চিত</string>
+    <string name="chance_considering">ভেবে দেখবে</string>
+    <string name="chance_not_sure">নিশ্চিত না</string>
+    <string name="chance_stats_title">ভর্তি সম্ভাবনা অনুযায়ী পরিসংখ্যান</string>
+    <string name="class_stats_title">শ্রেণিভিত্তিক শিক্ষার্থী সংখ্যা</string>
+    <string name="area_stats_title">এলাকাভিত্তিক শিক্ষার্থী সংখ্যা</string>
+    <string name="no_data_yet">এখনও কোনো শিক্ষার্থীর তথ্য যোগ করা হয়নি</string>
+
+    <!-- Student Form -->
+    <string name="add_student_title">নতুন শিক্ষার্থী যোগ</string>
+    <string name="edit_student_title">শিক্ষার্থীর তথ্য সম্পাদনা</string>
+    <string name="label_student_name">শিক্ষার্থীর নাম</string>
+    <string name="label_student_class">শ্রেণি</string>
+    <string name="select_class_hint">শ্রেণি নির্বাচন করুন</string>
+    <string name="label_father_name">পিতার নাম</string>
+    <string name="label_mother_name">মাতার নাম</string>
+    <string name="label_area_name">এলাকার নাম</string>
+    <string name="label_mobile_number">মোবাইল নম্বর</string>
+    <string name="label_admission_chance">ভর্তি সম্ভাবনা</string>
+    <string name="select_area_hint">এলাকা নির্বাচন করুন</string>
+    <string name="save_student">তথ্য সংরক্ষণ করুন</string>
+    <string name="update_student">তথ্য হালনাগাদ করুন</string>
+    <string name="cancel_edit">বাতিল করুন</string>
+    <string name="quick_add_area">নতুন এলাকা যোগ</string>
+
+    <!-- Student List & Details -->
+    <string name="search_hint">নাম, পিতার নাম বা মোবাইল নম্বর দিয়ে খুঁজুন</string>
+    <string name="all_areas">সব এলাকা</string>
+    <string name="all_classes">সব শ্রেণি</string>
+    <string name="all_chances">সব সম্ভাবনা</string>
+    <string name="student_details_title">শিক্ষার্থীর বিস্তারিত তথ্য</string>
+    <string name="download_pdf">পিডিএফ ডাউনলোড</string>
+    <string name="share_pdf">পিডিএফ দেখুন ও শেয়ার</string>
+    <string name="edit_action">সম্পাদনা</string>
+    <string name="delete_action">মুছে ফেলুন</string>
+    <string name="delete_student_confirm_title">শিক্ষার্থীর তথ্য মুছবেন?</string>
+    <string name="delete_student_confirm_msg">এই শিক্ষার্থীর ভর্তি তথ্য স্থায়ীভাবে মুছে ফেলা হবে।</string>
+
+    <!-- Area Management -->
+    <string name="area_management_title">এলাকা ব্যবস্থাপনা</string>
+    <string name="new_area_hint">নতুন এলাকার নাম লিখুন (যেমন: বাজার পাড়া)</string>
+    <string name="add_area_button">যোগ করুন</string>
+    <string name="edit_area_title">এলাকার নাম সম্পাদনা</string>
+    <string name="delete_area_confirm_title">এলাকা মুছে ফেলবেন?</string>
+    <string name="delete_area_confirm_msg">এলাকাটি তালিকা থেকে মুছে যাবে, তবে পুরোনো শিক্ষার্থীর সংরক্ষিত তথ্য অক্ষত থাকবে।</string>
+
+    <!-- Account, Admin Users & Backup -->
+    <string name="account_panel_title">অ্যাকাউন্ট ও নিরাপত্তা ব্যবস্থা</string>
+    <string name="authorized_users_title">অনুমোদিত ব্যবহারকারী ব্যবস্থাপনা</string>
+    <string name="add_authorized_email_hint">অনুমোদিত গুগল ইমেইল লিখুন</string>
+    <string name="add_authorized_name_hint">ব্যবহারকারীর নাম (ঐচ্ছিক)</string>
+    <string name="add_user_button">ব্যবহারকারী যুক্ত করুন</string>
+    <string name="backup_section_title">ক্লাউড নিরাপত্তা ও ব্যাকআপ</string>
+    <string name="export_backup">ব্যাকআপ ডাউনলোড করুন</string>
+    <string name="restore_backup">ব্যাকআপ থেকে পুনরুদ্ধার করুন</string>
+    <string name="setup_guide_title">ক্লাউড সংযোগ ও সহায়িকা</string>
+</resources>

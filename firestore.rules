@@ -1,0 +1,257 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function emailVerified() {
+      return request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(id) {
+      return id is string &&
+             id.size() >= 5 &&
+             id.size() <= 128 &&
+             id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isChiefAdmin() {
+      return isSignedIn() &&
+             emailVerified() &&
+             exists(/databases/$(database)/documents/app_settings/access_control) &&
+             get(/databases/$(database)/documents/app_settings/access_control).data.chiefAdminUid == request.auth.uid;
+    }
+
+    function isAuthorizedUser() {
+      return isSignedIn() &&
+             emailVerified() &&
+             exists(/databases/$(database)/documents/authorized_users/$(callerEmail()));
+    }
+
+    function isValidAccessControl(data) {
+      return data.chiefAdminUid is string &&
+             data.chiefAdminUid.size() >= 1 &&
+             data.chiefAdminUid.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidAuthorizedUser(data, emailKey) {
+      return data.email is string &&
+             data.email == emailKey &&
+             data.email.size() >= 5 &&
+             data.email.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() <= 100 &&
+             data.role in ['CHIEF_ADMIN', 'STAFF'] &&
+             data.uid is string &&
+             data.uid.size() <= 128 &&
+             data.addedByUid is string &&
+             data.addedByUid.size() >= 1 &&
+             data.addedByUid.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidArea(data) {
+      return data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 80 &&
+             data.normalizedName is string &&
+             data.normalizedName.size() >= 1 &&
+             data.normalizedName.size() <= 80 &&
+             data.createdByUid is string &&
+             data.createdByUid.size() >= 1 &&
+             data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string &&
+             data.updatedByUid.size() >= 1 &&
+             data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.studentName is string &&
+             data.studentName.size() >= 1 &&
+             data.studentName.size() <= 100 &&
+             data.studentClass is string &&
+             data.studentClass.size() >= 1 &&
+             data.studentClass.size() <= 40 &&
+             data.fatherName is string &&
+             data.fatherName.size() >= 1 &&
+             data.fatherName.size() <= 100 &&
+             data.motherName is string &&
+             data.motherName.size() >= 1 &&
+             data.motherName.size() <= 100 &&
+             data.areaId is string &&
+             data.areaId.size() <= 128 &&
+             data.areaName is string &&
+             data.areaName.size() >= 1 &&
+             data.areaName.size() <= 80 &&
+             data.mobileNumber is string &&
+             data.mobileNumber.size() >= 6 &&
+             data.mobileNumber.size() <= 20 &&
+             data.admissionChance in ['CONFIRMED', 'CONSIDERING', 'NOT_SURE'] &&
+             data.createdByUid is string &&
+             data.createdByUid.size() >= 1 &&
+             data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string &&
+             data.updatedByUid.size() >= 1 &&
+             data.updatedByUid.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if settingId == 'access_control' && isSignedIn() && emailVerified();
+      allow list: if false;
+      allow create: if settingId == 'access_control' &&
+                       isSignedIn() &&
+                       emailVerified() &&
+                       incoming().keys().hasAll(['chiefAdminUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['chiefAdminUid', 'createdAt']) &&
+                       isValidAccessControl(incoming()) &&
+                       incoming().chiefAdminUid == request.auth.uid &&
+                       existsAfter(/databases/$(database)/documents/authorized_users/$(callerEmail()));
+      allow update, delete: if false;
+    }
+
+    match /authorized_users/{emailKey} {
+      allow get: if isSignedIn() &&
+                    emailVerified() &&
+                    isValidEmailKey(emailKey) &&
+                    (emailKey == callerEmail() || isChiefAdmin());
+      allow list: if isChiefAdmin();
+      allow create: if isSignedIn() &&
+                       emailVerified() &&
+                       isValidEmailKey(emailKey) &&
+                       incoming().keys().hasAll(['email', 'displayName', 'role', 'uid', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'uid', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAuthorizedUser(incoming(), emailKey) &&
+                       (
+                         (
+                           isChiefAdmin() &&
+                           incoming().role == 'STAFF' &&
+                           incoming().addedByUid == request.auth.uid &&
+                           incoming().uid == ''
+                         ) ||
+                         (
+                           !exists(/databases/$(database)/documents/app_settings/access_control) &&
+                           emailKey == callerEmail() &&
+                           incoming().role == 'CHIEF_ADMIN' &&
+                           incoming().addedByUid == request.auth.uid &&
+                           incoming().uid == request.auth.uid &&
+                           getAfter(/databases/$(database)/documents/app_settings/access_control).data.chiefAdminUid == request.auth.uid
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       emailVerified() &&
+                       isValidEmailKey(emailKey) &&
+                       isValidAuthorizedUser(incoming(), emailKey) &&
+                       incoming().email == existing().email &&
+                       incoming().role == existing().role &&
+                       incoming().addedByUid == existing().addedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isChiefAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+                         ) ||
+                         (
+                           emailKey == callerEmail() &&
+                           (existing().uid == '' || existing().uid == request.auth.uid) &&
+                           incoming().uid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'displayName', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isChiefAdmin() &&
+                       isValidEmailKey(emailKey) &&
+                       existing().role != 'CHIEF_ADMIN' &&
+                       emailKey != callerEmail();
+    }
+
+    match /areas/{areaId} {
+      allow get, list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() &&
+                       isValidId(areaId) &&
+                       incoming().keys().hasAll(['name', 'normalizedName', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'normalizedName', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidArea(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid;
+      allow update: if isAuthorizedUser() &&
+                       isValidId(areaId) &&
+                       isValidArea(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'updatedByUid', 'updatedAt']);
+      allow delete: if isAuthorizedUser() && isValidId(areaId);
+    }
+
+    match /students/{studentId} {
+      allow get, list: if isAuthorizedUser();
+      allow create: if isAuthorizedUser() &&
+                       isValidId(studentId) &&
+                       incoming().keys().hasAll([
+                         'studentName', 'studentClass', 'fatherName', 'motherName',
+                         'areaId', 'areaName', 'mobileNumber', 'admissionChance',
+                         'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'studentName', 'studentClass', 'fatherName', 'motherName',
+                         'areaId', 'areaName', 'mobileNumber', 'admissionChance',
+                         'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudent(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid;
+      allow update: if isAuthorizedUser() &&
+                       isValidId(studentId) &&
+                       isValidStudent(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'studentName', 'studentClass', 'fatherName', 'motherName',
+                         'areaId', 'areaName', 'mobileNumber', 'admissionChance',
+                         'updatedByUid', 'updatedAt'
+                       ]);
+      allow delete: if isAuthorizedUser() && isValidId(studentId);
+    }
+  }
+}

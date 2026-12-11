@@ -1,0 +1,434 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.R
+import com.example.data.model.AccessState
+import com.example.data.model.UiState
+import com.example.data.repository.AdmissionsRepository
+import com.example.data.repository.AuthAccessRepository
+import com.example.ui.auth.AccessCheckingScreen
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.UnauthorizedScreen
+import com.example.ui.auth.signOut
+import com.example.ui.components.OfflineStatusBanner
+import com.example.ui.components.SchoolTopBar
+import com.example.ui.screens.AccountAndBackupSheet
+import com.example.ui.screens.AddEditStudentScreen
+import com.example.ui.screens.AreaManagementScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.StudentListScreen
+import com.example.ui.theme.NavyPrimary
+import com.example.ui.theme.SchoolTheme
+import com.example.ui.viewmodel.AdmissionsViewModel
+import com.example.ui.viewmodel.AppTab
+import com.example.util.NetworkMonitor
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            SchoolTheme {
+                AppContent()
+            }
+        }
+    }
+}
+
+private data class NavDestination(
+    val tab: AppTab,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val mainDestinations = listOf(
+    NavDestination(
+        tab = AppTab.DASHBOARD,
+        labelRes = R.string.nav_dashboard,
+        selectedIcon = Icons.Filled.Dashboard,
+        unselectedIcon = Icons.Outlined.Dashboard,
+        testTag = "nav_dashboard"
+    ),
+    NavDestination(
+        tab = AppTab.ADD_STUDENT,
+        labelRes = R.string.nav_add_student,
+        selectedIcon = Icons.Filled.PersonAdd,
+        unselectedIcon = Icons.Outlined.PersonAdd,
+        testTag = "nav_add_student"
+    ),
+    NavDestination(
+        tab = AppTab.STUDENT_LIST,
+        labelRes = R.string.nav_student_list,
+        selectedIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
+        unselectedIcon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+        testTag = "nav_student_list"
+    ),
+    NavDestination(
+        tab = AppTab.AREAS,
+        labelRes = R.string.nav_areas,
+        selectedIcon = Icons.Filled.LocationCity,
+        unselectedIcon = Icons.Outlined.LocationCity,
+        testTag = "nav_areas"
+    )
+)
+
+@Composable
+fun AppContent() {
+    val context = LocalContext.current
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val networkMonitor = remember(context) { NetworkMonitor(context.applicationContext) }
+    DisposableEffect(networkMonitor) {
+        onDispose { networkMonitor.unregister() }
+    }
+    val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            isOnline = isOnline,
+            onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+            }
+        )
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val viewModel: AdmissionsViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        AdmissionsViewModel(
+                            admissionsRepository = AdmissionsRepository(db),
+                            authAccessRepository = AuthAccessRepository(db),
+                            networkMonitor = NetworkMonitor(app),
+                            currentUserId = uid
+                        )
+                    }
+                }
+            )
+            AuthenticatedAppShell(
+                viewModel = viewModel
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedAppShell(
+    viewModel: AdmissionsViewModel
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val accessState by viewModel.accessState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val editingStudent by viewModel.editingStudent.collectAsStateWithLifecycle()
+    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
+    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
+    val authorizedUsersState by viewModel.authorizedUsersState.collectAsStateWithLifecycle()
+    val dashboardSummary by viewModel.dashboardSummary.collectAsStateWithLifecycle()
+    val filteredStudents by viewModel.filteredStudents.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedAreaFilter by viewModel.selectedAreaFilter.collectAsStateWithLifecycle()
+    val selectedClassFilter by viewModel.selectedClassFilter.collectAsStateWithLifecycle()
+    val selectedChanceFilter by viewModel.selectedChanceFilter.collectAsStateWithLifecycle()
+    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+
+    fun performLogout() {
+        viewModel.stopListeners()
+        signOut(credentialManager = credentialManager, scope = scope)
+    }
+
+    when (val access = accessState) {
+        is AccessState.Checking -> AccessCheckingScreen()
+        is AccessState.Unauthorized -> UnauthorizedScreen(
+            email = access.email,
+            errorMessage = null,
+            onRetry = { viewModel.verifyAccess() },
+            onSignOut = { performLogout() }
+        )
+        is AccessState.Error -> UnauthorizedScreen(
+            email = Firebase.auth.currentUser?.email.orEmpty(),
+            errorMessage = access.message,
+            onRetry = { viewModel.verifyAccess() },
+            onSignOut = { performLogout() }
+        )
+        is AccessState.Authorized -> {
+            val snackbarHostState = remember { SnackbarHostState() }
+            var showAccountSheet by remember { mutableStateOf(false) }
+
+            LaunchedEffect(viewModel) {
+                viewModel.snackbarMessages.collect { msg ->
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+
+            val isWideScreen = LocalConfiguration.current.screenWidthDp >= 720
+            val areasList = (areasState as? UiState.Success)?.data.orEmpty()
+            val studentsList = (studentsState as? UiState.Success)?.data.orEmpty()
+
+            Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                contentWindowInsets = WindowInsets.navigationBars,
+                topBar = {
+                    Column {
+                        SchoolTopBar(
+                            isOnline = isOnline,
+                            onAccountClick = { showAccountSheet = true }
+                        )
+                        OfflineStatusBanner(isOnline = isOnline)
+                    }
+                },
+                bottomBar = {
+                    if (!isWideScreen) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 6.dp
+                        ) {
+                            mainDestinations.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(dest.tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(id = dest.labelRes)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(id = dest.labelRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = NavyPrimary,
+                                        selectedTextColor = NavyPrimary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag)
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (isWideScreen) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
+                            mainDestinations.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { viewModel.selectTab(dest.tab) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(id = dest.labelRes)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(id = dest.labelRes),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = NavyPrimary,
+                                        selectedTextColor = NavyPrimary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag(dest.testTag)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        when (currentTab) {
+                            AppTab.DASHBOARD -> DashboardScreen(
+                                studentsState = studentsState,
+                                summary = dashboardSummary,
+                                onAddStudentClick = { viewModel.selectTab(AppTab.ADD_STUDENT) },
+                                onViewStudentsClick = { viewModel.selectTab(AppTab.STUDENT_LIST) },
+                                onClassSelected = viewModel::openStudentListForClass,
+                                onRetry = { viewModel.verifyAccess() }
+                            )
+
+                            AppTab.ADD_STUDENT -> AddEditStudentScreen(
+                                editingStudent = editingStudent,
+                                areas = areasList,
+                                isSubmitting = isSubmitting,
+                                onSaveStudent = { studentName, studentClass, fatherName, motherName, areaId, areaName, mobileNumber, chance, onSuccess ->
+                                    val wasEditing = editingStudent != null
+                                    viewModel.saveStudent(
+                                        studentName = studentName,
+                                        studentClass = studentClass,
+                                        fatherName = fatherName,
+                                        motherName = motherName,
+                                        areaId = areaId,
+                                        areaName = areaName,
+                                        mobileNumber = mobileNumber,
+                                        chance = chance
+                                    ) {
+                                        onSuccess()
+                                        if (wasEditing) {
+                                            viewModel.selectTab(AppTab.STUDENT_LIST)
+                                        }
+                                    }
+                                },
+                                onQuickAddArea = { name, onAdded ->
+                                    viewModel.addArea(name, onAdded)
+                                },
+                                onBack = {
+                                    if (editingStudent != null) {
+                                        viewModel.cancelEditStudent()
+                                    } else {
+                                        viewModel.selectTab(AppTab.DASHBOARD)
+                                    }
+                                }
+                            )
+
+                            AppTab.STUDENT_LIST -> StudentListScreen(
+                                studentsState = studentsState,
+                                filteredStudents = filteredStudents,
+                                areas = areasList,
+                                searchQuery = searchQuery,
+                                selectedAreaFilter = selectedAreaFilter,
+                                selectedClassFilter = selectedClassFilter,
+                                selectedChanceFilter = selectedChanceFilter,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onAreaFilterChange = viewModel::updateAreaFilter,
+                                onClassFilterChange = viewModel::updateClassFilter,
+                                onChanceFilterChange = viewModel::updateChanceFilter,
+                                onClearFilters = viewModel::clearListFilters,
+                                onEditStudent = viewModel::startEditStudent,
+                                onDeleteStudent = viewModel::deleteStudent,
+                                onNotifyMessage = viewModel::notifyMessage,
+                                onRetry = { viewModel.verifyAccess() },
+                                onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
+                            )
+
+                            AppTab.AREAS -> AreaManagementScreen(
+                                areasState = areasState,
+                                students = studentsList,
+                                isSubmitting = isSubmitting,
+                                onAddArea = viewModel::addArea,
+                                onUpdateArea = viewModel::updateArea,
+                                onDeleteArea = viewModel::deleteArea,
+                                onRetry = { viewModel.verifyAccess() },
+                                onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showAccountSheet) {
+                AccountAndBackupSheet(
+                    accessInfo = access,
+                    authorizedUsersState = authorizedUsersState,
+                    areas = areasList,
+                    students = studentsList,
+                    isSubmitting = isSubmitting,
+                    onAddAuthorizedUser = viewModel::addAuthorizedUser,
+                    onRemoveAuthorizedUser = viewModel::removeAuthorizedUser,
+                    onRestoreBackup = viewModel::restoreBackup,
+                    onNotifyMessage = viewModel::notifyMessage,
+                    onLogout = {
+                        showAccountSheet = false
+                        performLogout()
+                    },
+                    onDismiss = { showAccountSheet = false }
+                )
+            }
+        }
+    }
+}
