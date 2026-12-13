@@ -31,7 +31,10 @@ base64 -d debug.keystore.base64 > debug.keystore
 1. ইউনিট টেস্ট (`:app:testDebugUnitTest`) চালায়।
 2. ডিবাগ APK (`:app:assembleDebug`) তৈরি করে এবং Artifacts থেকে ডাউনলোডের জন্য আপলোড করে।
 
-রিলিজ APK/AAB তৈরি করতে GitHub Repository Settings → **Secrets and variables → Actions**-এ নিচের তিনটি সিক্রেট যুক্ত করুন এবং ম্যানুয়ালি ওয়ার্কফ্লো চালান বা `v*` ট্যাগ পুশ করুন:
+GitHub-এ `app/google-services.json` ফাইল না থাকলে **Google Sign-In ও Firestore** সচল রাখতে Repository Settings → **Secrets and variables → Actions**-এ নিচের সিক্রেটটি যুক্ত করুন:
+- `GOOGLE_SERVICES_JSON_BASE64`: `app/google-services.json` ফাইলের Base64 স্ট্রিং (`base64 -w 0 app/google-services.json`)
+
+রিলিজ APK/AAB তৈরি করতে নিচের তিনটি সিক্রেট যুক্ত করুন এবং ম্যানুয়ালি ওয়ার্কফ্লো চালান বা `v*` ট্যাগ পুশ করুন:
 - `UPLOAD_KEYSTORE_BASE64`: আপনার রিলিজ `.jks` ফাইলের Base64 স্ট্রিং (key alias: `upload`)
 - `STORE_PASSWORD`: কি-স্টোর পাসওয়ার্ড
 - `KEY_PASSWORD`: কি পাসওয়ার্ড

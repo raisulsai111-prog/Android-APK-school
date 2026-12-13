@@ -136,14 +136,25 @@ private val mainDestinations = listOf(
 @Composable
 fun AppContent() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    val firebaseAuth = remember {
+        try {
+            if (com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+        } catch (_: Exception) {
+            null
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
+
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
+        }
     }
 
     val networkMonitor = remember(context) { NetworkMonitor(context.applicationContext) }
@@ -157,7 +168,7 @@ fun AppContent() {
         AuthScreen(
             isOnline = isOnline,
             onAuthSuccess = {
-                currentUser = Firebase.auth.currentUser
+                currentUser = firebaseAuth?.currentUser
             }
         )
     } else {
