@@ -15,10 +15,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -68,7 +70,7 @@ class AdmissionsRepository(
                     throw error
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeStudents(): Flow<List<Student>> = flow {
         val uid = requireUserId()
@@ -93,7 +95,7 @@ class AdmissionsRepository(
                     throw error
                 }
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     suspend fun addArea(
         rawName: String,
@@ -125,7 +127,7 @@ class AdmissionsRepository(
             )
             val task = docRef.set(payload)
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false
@@ -180,7 +182,7 @@ class AdmissionsRepository(
                 )
             )
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false
@@ -218,7 +220,7 @@ class AdmissionsRepository(
             // Deleting an area does NOT touch existing student records so historical data remains intact
             val task = docRef.delete()
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false
@@ -306,7 +308,7 @@ class AdmissionsRepository(
             )
             val task = docRef.set(payload)
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false
@@ -394,7 +396,7 @@ class AdmissionsRepository(
                 )
             )
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false
@@ -431,7 +433,7 @@ class AdmissionsRepository(
             requireUserId()
             val task = docRef.delete()
             if (isOnline) {
-                val synced = withTimeoutOrNull(4500L) {
+                val synced = withTimeoutOrNull(900L) {
                     task.await()
                     true
                 } ?: false

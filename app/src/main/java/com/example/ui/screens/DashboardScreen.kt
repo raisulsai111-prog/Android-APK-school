@@ -40,6 +40,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,7 +96,7 @@ fun DashboardScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item {
+                    item(key = "hero", contentType = "hero") {
                         HeroSummaryCard(
                             totalStudents = summary.totalStudents,
                             onAddStudentClick = onAddStudentClick,
@@ -102,7 +104,7 @@ fun DashboardScreen(
                         )
                     }
 
-                    item {
+                    item(key = "stat_grid", contentType = "stat_grid") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -149,22 +151,24 @@ fun DashboardScreen(
                         }
                     }
 
-                    item {
+                    item(key = "chance_stats", contentType = "stats_card") {
                         ChanceStatsCard(summary = summary)
                     }
 
-                    item {
+                    item(key = "class_stats", contentType = "stats_card") {
                         ClassStatsCard(
                             summary = summary,
                             onClassClick = onClassSelected
                         )
                     }
 
-                    item {
+                    item(key = "area_stats", contentType = "stats_card") {
                         AreaStatsCard(summary = summary)
                     }
 
-                    item { Spacer(modifier = Modifier.height(8.dp)) }
+                    item(key = "bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
             }
         }
@@ -205,8 +209,11 @@ private fun HeroSummaryCard(
                             color = Color(0xFFFFE29A)
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        val totalBn = remember(totalStudents) {
+                            "মোট ${BengaliFormatters.toBengaliDigits(totalStudents)} জন শিক্ষার্থী"
+                        }
                         Text(
-                            text = "মোট ${BengaliFormatters.toBengaliDigits(totalStudents)} জন শিক্ষার্থী",
+                            text = totalBn,
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White
                         )
@@ -325,8 +332,9 @@ private fun StatGridCard(
                         )
                     }
                 }
+                val countBn = remember(count) { BengaliFormatters.toBengaliDigits(count) }
                 Text(
-                    text = BengaliFormatters.toBengaliDigits(count),
+                    text = countBn,
                     style = MaterialTheme.typography.headlineMedium,
                     color = accentColor,
                     fontWeight = FontWeight.Bold
@@ -398,7 +406,10 @@ private fun ChanceProgressRow(
     barColor: Color,
     trackColor: Color
 ) {
-    val percent = if (total == 0) 0 else ((count * 100f) / total).toInt()
+    val summaryLabel = remember(count, total) {
+        val percent = if (total == 0) 0 else ((count * 100f) / total).toInt()
+        "${BengaliFormatters.toBengaliDigits(count)} জন (${BengaliFormatters.toBengaliDigits(percent)}%)"
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -411,7 +422,7 @@ private fun ChanceProgressRow(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${BengaliFormatters.toBengaliDigits(count)} জন (${BengaliFormatters.toBengaliDigits(percent)}%)",
+                text = summaryLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = barColor,
                 fontWeight = FontWeight.SemiBold
@@ -482,50 +493,55 @@ private fun ClassStatsCard(
                     )
                 }
             } else {
-                val maxCount = summary.classBreakdown.maxOf { it.second }.coerceAtLeast(1)
+                val maxCount = remember(summary.classBreakdown) {
+                    summary.classBreakdown.maxOf { it.second }.coerceAtLeast(1)
+                }
                 summary.classBreakdown.forEach { (className, count) ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onClassClick(className) }
-                            .padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = className,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Text(
-                                    text = "${BengaliFormatters.toBengaliDigits(count)} জন",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        LinearProgressIndicator(
-                            progress = { count.toFloat() / maxCount.toFloat() },
+                    key(className) {
+                        val countLabel = remember(count) { "${BengaliFormatters.toBengaliDigits(count)} জন" }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50)),
-                            color = GoldAccent,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            strokeCap = StrokeCap.Round
-                        )
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onClassClick(className) }
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = className,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = countLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { count.toFloat() / maxCount.toFloat() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = GoldAccent,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
                     }
                 }
             }
@@ -582,42 +598,47 @@ private fun AreaStatsCard(summary: DashboardSummary) {
                     )
                 }
             } else {
-                val maxCount = summary.areaBreakdown.maxOf { it.second }.coerceAtLeast(1)
+                val maxCount = remember(summary.areaBreakdown) {
+                    summary.areaBreakdown.maxOf { it.second }.coerceAtLeast(1)
+                }
                 summary.areaBreakdown.forEach { (areaName, count) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = areaName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                    key(areaName) {
+                        val countLabel = remember(count) { "${BengaliFormatters.toBengaliDigits(count)} জন" }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${BengaliFormatters.toBengaliDigits(count)} জন",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    text = areaName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = countLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
+                            LinearProgressIndicator(
+                                progress = { count.toFloat() / maxCount.toFloat() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = NavyTertiary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                strokeCap = StrokeCap.Round
+                            )
                         }
-                        LinearProgressIndicator(
-                            progress = { count.toFloat() / maxCount.toFloat() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50)),
-                            color = NavyTertiary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            strokeCap = StrokeCap.Round
-                        )
                     }
                 }
             }

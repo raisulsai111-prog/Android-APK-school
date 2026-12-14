@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.AccessState
@@ -19,6 +20,7 @@ import com.example.util.BengaliFormatters
 import com.example.util.NetworkMonitor
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,6 +43,7 @@ enum class AppTab {
     AREAS
 }
 
+@Immutable
 data class DashboardSummary(
     val totalStudents: Int = 0,
     val confirmedCount: Int = 0,
@@ -53,7 +57,8 @@ class AdmissionsViewModel(
     private val admissionsRepository: AdmissionsRepository,
     private val authAccessRepository: AuthAccessRepository,
     private val networkMonitor: NetworkMonitor,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val ownsNetworkMonitor: Boolean = true
 ) : ViewModel() {
 
     private val _accessState = MutableStateFlow<AccessState>(AccessState.Checking)
@@ -120,6 +125,7 @@ class AdmissionsViewModel(
                 areaBreakdown = areaCounts
             )
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -151,11 +157,13 @@ class AdmissionsViewModel(
             val matchesChance = chanceFilter == null || student.resolvedChance() == chanceFilter
             matchesQuery && matchesArea && matchesClass && matchesChance
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = emptyList()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
 
     private var dataListenersJob: Job? = null
     private var adminUsersJob: Job? = null
@@ -489,7 +497,9 @@ class AdmissionsViewModel(
     override fun onCleared() {
         super.onCleared()
         stopListeners()
-        networkMonitor.unregister()
+        if (ownsNetworkMonitor) {
+            networkMonitor.unregister()
+        }
     }
 
     private companion object {

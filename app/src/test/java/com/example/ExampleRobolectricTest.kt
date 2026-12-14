@@ -24,6 +24,9 @@ class ExampleRobolectricTest {
     fun `hind siliguri font resources resolve`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(context.resources.getResourceName(R.font.hind_siliguri).contains("hind_siliguri"))
+        assertTrue(context.resources.getResourceName(R.font.hind_siliguri_medium).contains("hind_siliguri_medium"))
+        assertTrue(context.resources.getResourceName(R.font.hind_siliguri_semibold).contains("hind_siliguri_semibold"))
         assertTrue(context.resources.getResourceName(R.font.hind_siliguri_bold).contains("hind_siliguri_bold"))
+        assertTrue(context.resources.getResourceName(R.font.hind_siliguri_family).contains("hind_siliguri_family"))
     }
 }

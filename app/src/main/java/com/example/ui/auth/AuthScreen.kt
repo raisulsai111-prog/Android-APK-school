@@ -277,7 +277,11 @@ fun AuthScreen(
                             .testTag("google_sign_in_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NavyPrimary,
+                            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+                                com.example.ui.theme.NavyTertiary
+                            } else {
+                                NavyPrimary
+                            },
                             contentColor = Color.White
                         )
                     ) {

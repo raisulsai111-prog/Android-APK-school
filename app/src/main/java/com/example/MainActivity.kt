@@ -161,10 +161,10 @@ fun AppContent() {
     DisposableEffect(networkMonitor) {
         onDispose { networkMonitor.unregister() }
     }
-    val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
 
     val user = currentUser
     if (user == null) {
+        val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
         AuthScreen(
             isOnline = isOnline,
             onAuthSuccess = {
@@ -186,8 +186,9 @@ fun AppContent() {
                         AdmissionsViewModel(
                             admissionsRepository = AdmissionsRepository(db),
                             authAccessRepository = AuthAccessRepository(db),
-                            networkMonitor = NetworkMonitor(app),
-                            currentUserId = uid
+                            networkMonitor = networkMonitor,
+                            currentUserId = uid,
+                            ownsNetworkMonitor = false
                         )
                     }
                 }
@@ -208,23 +209,12 @@ private fun AuthenticatedAppShell(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
-    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
-    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
-    val editingStudent by viewModel.editingStudent.collectAsStateWithLifecycle()
-    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
-    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
-    val authorizedUsersState by viewModel.authorizedUsersState.collectAsStateWithLifecycle()
-    val dashboardSummary by viewModel.dashboardSummary.collectAsStateWithLifecycle()
-    val filteredStudents by viewModel.filteredStudents.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val selectedAreaFilter by viewModel.selectedAreaFilter.collectAsStateWithLifecycle()
-    val selectedClassFilter by viewModel.selectedClassFilter.collectAsStateWithLifecycle()
-    val selectedChanceFilter by viewModel.selectedChanceFilter.collectAsStateWithLifecycle()
-    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
 
-    fun performLogout() {
-        viewModel.stopListeners()
-        signOut(credentialManager = credentialManager, scope = scope)
+    val performLogout = remember(viewModel, credentialManager, scope) {
+        {
+            viewModel.stopListeners()
+            signOut(credentialManager = credentialManager, scope = scope)
+        }
     }
 
     when (val access = accessState) {
@@ -233,13 +223,13 @@ private fun AuthenticatedAppShell(
             email = access.email,
             errorMessage = null,
             onRetry = { viewModel.verifyAccess() },
-            onSignOut = { performLogout() }
+            onSignOut = performLogout
         )
         is AccessState.Error -> UnauthorizedScreen(
             email = Firebase.auth.currentUser?.email.orEmpty(),
             errorMessage = access.message,
             onRetry = { viewModel.verifyAccess() },
-            onSignOut = { performLogout() }
+            onSignOut = performLogout
         )
         is AccessState.Authorized -> {
             val snackbarHostState = remember { SnackbarHostState() }
@@ -252,55 +242,19 @@ private fun AuthenticatedAppShell(
             }
 
             val isWideScreen = LocalConfiguration.current.screenWidthDp >= 720
-            val areasList = (areasState as? UiState.Success)?.data.orEmpty()
-            val studentsList = (studentsState as? UiState.Success)?.data.orEmpty()
 
             Scaffold(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 contentWindowInsets = WindowInsets.navigationBars,
                 topBar = {
-                    Column {
-                        SchoolTopBar(
-                            isOnline = isOnline,
-                            onAccountClick = { showAccountSheet = true }
-                        )
-                        OfflineStatusBanner(isOnline = isOnline)
-                    }
+                    TopStatusSection(
+                        viewModel = viewModel,
+                        onAccountClick = { showAccountSheet = true }
+                    )
                 },
                 bottomBar = {
                     if (!isWideScreen) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 6.dp
-                        ) {
-                            mainDestinations.forEach { dest ->
-                                val selected = currentTab == dest.tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(dest.tab) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(id = dest.labelRes)
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(id = dest.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = NavyPrimary,
-                                        selectedTextColor = NavyPrimary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                    modifier = Modifier.testTag(dest.testTag)
-                                )
-                            }
-                        }
+                        BottomNavigationSection(viewModel = viewModel)
                     }
                 }
             ) { innerPadding ->
@@ -310,129 +264,22 @@ private fun AuthenticatedAppShell(
                         .padding(innerPadding)
                 ) {
                     if (isWideScreen) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxHeight()
-                        ) {
-                            mainDestinations.forEach { dest ->
-                                val selected = currentTab == dest.tab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(dest.tab) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(id = dest.labelRes)
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(id = dest.labelRes),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = NavyPrimary,
-                                        selectedTextColor = NavyPrimary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                    ),
-                                    modifier = Modifier.testTag(dest.testTag)
-                                )
-                            }
-                        }
+                        SideNavigationRailSection(viewModel = viewModel)
                     }
 
-                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                        when (currentTab) {
-                            AppTab.DASHBOARD -> DashboardScreen(
-                                studentsState = studentsState,
-                                summary = dashboardSummary,
-                                onAddStudentClick = { viewModel.selectTab(AppTab.ADD_STUDENT) },
-                                onViewStudentsClick = { viewModel.selectTab(AppTab.STUDENT_LIST) },
-                                onClassSelected = viewModel::openStudentListForClass,
-                                onRetry = { viewModel.verifyAccess() }
-                            )
-
-                            AppTab.ADD_STUDENT -> AddEditStudentScreen(
-                                editingStudent = editingStudent,
-                                areas = areasList,
-                                isSubmitting = isSubmitting,
-                                onSaveStudent = { studentName, studentClass, fatherName, motherName, areaId, areaName, mobileNumber, chance, onSuccess ->
-                                    val wasEditing = editingStudent != null
-                                    viewModel.saveStudent(
-                                        studentName = studentName,
-                                        studentClass = studentClass,
-                                        fatherName = fatherName,
-                                        motherName = motherName,
-                                        areaId = areaId,
-                                        areaName = areaName,
-                                        mobileNumber = mobileNumber,
-                                        chance = chance
-                                    ) {
-                                        onSuccess()
-                                        if (wasEditing) {
-                                            viewModel.selectTab(AppTab.STUDENT_LIST)
-                                        }
-                                    }
-                                },
-                                onQuickAddArea = { name, onAdded ->
-                                    viewModel.addArea(name, onAdded)
-                                },
-                                onBack = {
-                                    if (editingStudent != null) {
-                                        viewModel.cancelEditStudent()
-                                    } else {
-                                        viewModel.selectTab(AppTab.DASHBOARD)
-                                    }
-                                }
-                            )
-
-                            AppTab.STUDENT_LIST -> StudentListScreen(
-                                studentsState = studentsState,
-                                filteredStudents = filteredStudents,
-                                areas = areasList,
-                                searchQuery = searchQuery,
-                                selectedAreaFilter = selectedAreaFilter,
-                                selectedClassFilter = selectedClassFilter,
-                                selectedChanceFilter = selectedChanceFilter,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onAreaFilterChange = viewModel::updateAreaFilter,
-                                onClassFilterChange = viewModel::updateClassFilter,
-                                onChanceFilterChange = viewModel::updateChanceFilter,
-                                onClearFilters = viewModel::clearListFilters,
-                                onEditStudent = viewModel::startEditStudent,
-                                onDeleteStudent = viewModel::deleteStudent,
-                                onNotifyMessage = viewModel::notifyMessage,
-                                onRetry = { viewModel.verifyAccess() },
-                                onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
-                            )
-
-                            AppTab.AREAS -> AreaManagementScreen(
-                                areasState = areasState,
-                                students = studentsList,
-                                isSubmitting = isSubmitting,
-                                onAddArea = viewModel::addArea,
-                                onUpdateArea = viewModel::updateArea,
-                                onDeleteArea = viewModel::deleteArea,
-                                onRetry = { viewModel.verifyAccess() },
-                                onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
-                            )
-                        }
-                    }
+                    MainTabHost(
+                        viewModel = viewModel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
                 }
             }
 
             if (showAccountSheet) {
-                AccountAndBackupSheet(
-                    accessInfo = access,
-                    authorizedUsersState = authorizedUsersState,
-                    areas = areasList,
-                    students = studentsList,
-                    isSubmitting = isSubmitting,
-                    onAddAuthorizedUser = viewModel::addAuthorizedUser,
-                    onRemoveAuthorizedUser = viewModel::removeAuthorizedUser,
-                    onRestoreBackup = viewModel::restoreBackup,
-                    onNotifyMessage = viewModel::notifyMessage,
+                AccountSheetHost(
+                    viewModel = viewModel,
+                    access = access,
                     onLogout = {
                         showAccountSheet = false
                         performLogout()
@@ -442,4 +289,249 @@ private fun AuthenticatedAppShell(
             }
         }
     }
+}
+
+@Composable
+private fun TopStatusSection(
+    viewModel: AdmissionsViewModel,
+    onAccountClick: () -> Unit
+) {
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    Column {
+        SchoolTopBar(
+            isOnline = isOnline,
+            onAccountClick = onAccountClick
+        )
+        OfflineStatusBanner(isOnline = isOnline)
+    }
+}
+
+@Composable
+private fun BottomNavigationSection(viewModel: AdmissionsViewModel) {
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp
+    ) {
+        mainDestinations.forEach { dest ->
+            val selected = currentTab == dest.tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { viewModel.selectTab(dest.tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = stringResource(id = dest.labelRes)
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(id = dest.labelRes),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = NavyPrimary,
+                    selectedTextColor = NavyPrimary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+                modifier = Modifier.testTag(dest.testTag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SideNavigationRailSection(viewModel: AdmissionsViewModel) {
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxHeight()
+    ) {
+        mainDestinations.forEach { dest ->
+            val selected = currentTab == dest.tab
+            NavigationRailItem(
+                selected = selected,
+                onClick = { viewModel.selectTab(dest.tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = stringResource(id = dest.labelRes)
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(id = dest.labelRes),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = NavyPrimary,
+                    selectedTextColor = NavyPrimary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+                modifier = Modifier.testTag(dest.testTag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainTabHost(
+    viewModel: AdmissionsViewModel,
+    modifier: Modifier = Modifier
+) {
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    Box(modifier = modifier) {
+        when (currentTab) {
+            AppTab.DASHBOARD -> DashboardTabContent(viewModel)
+            AppTab.ADD_STUDENT -> AddEditStudentTabContent(viewModel)
+            AppTab.STUDENT_LIST -> StudentListTabContent(viewModel)
+            AppTab.AREAS -> AreaManagementTabContent(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun DashboardTabContent(viewModel: AdmissionsViewModel) {
+    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
+    val dashboardSummary by viewModel.dashboardSummary.collectAsStateWithLifecycle()
+    DashboardScreen(
+        studentsState = studentsState,
+        summary = dashboardSummary,
+        onAddStudentClick = { viewModel.selectTab(AppTab.ADD_STUDENT) },
+        onViewStudentsClick = { viewModel.selectTab(AppTab.STUDENT_LIST) },
+        onClassSelected = viewModel::openStudentListForClass,
+        onRetry = { viewModel.verifyAccess() }
+    )
+}
+
+@Composable
+private fun AddEditStudentTabContent(viewModel: AdmissionsViewModel) {
+    val editingStudent by viewModel.editingStudent.collectAsStateWithLifecycle()
+    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
+    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+    val areasList = remember(areasState) {
+        (areasState as? UiState.Success)?.data.orEmpty()
+    }
+    AddEditStudentScreen(
+        editingStudent = editingStudent,
+        areas = areasList,
+        isSubmitting = isSubmitting,
+        onSaveStudent = { studentName, studentClass, fatherName, motherName, areaId, areaName, mobileNumber, chance, onSuccess ->
+            val wasEditing = editingStudent != null
+            viewModel.saveStudent(
+                studentName = studentName,
+                studentClass = studentClass,
+                fatherName = fatherName,
+                motherName = motherName,
+                areaId = areaId,
+                areaName = areaName,
+                mobileNumber = mobileNumber,
+                chance = chance
+            ) {
+                onSuccess()
+                if (wasEditing) {
+                    viewModel.selectTab(AppTab.STUDENT_LIST)
+                }
+            }
+        },
+        onQuickAddArea = { name, onAdded ->
+            viewModel.addArea(name, onAdded)
+        },
+        onBack = {
+            if (editingStudent != null) {
+                viewModel.cancelEditStudent()
+            } else {
+                viewModel.selectTab(AppTab.DASHBOARD)
+            }
+        }
+    )
+}
+
+@Composable
+private fun StudentListTabContent(viewModel: AdmissionsViewModel) {
+    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
+    val filteredStudents by viewModel.filteredStudents.collectAsStateWithLifecycle()
+    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedAreaFilter by viewModel.selectedAreaFilter.collectAsStateWithLifecycle()
+    val selectedClassFilter by viewModel.selectedClassFilter.collectAsStateWithLifecycle()
+    val selectedChanceFilter by viewModel.selectedChanceFilter.collectAsStateWithLifecycle()
+    val areasList = remember(areasState) {
+        (areasState as? UiState.Success)?.data.orEmpty()
+    }
+    StudentListScreen(
+        studentsState = studentsState,
+        filteredStudents = filteredStudents,
+        areas = areasList,
+        searchQuery = searchQuery,
+        selectedAreaFilter = selectedAreaFilter,
+        selectedClassFilter = selectedClassFilter,
+        selectedChanceFilter = selectedChanceFilter,
+        onSearchQueryChange = viewModel::updateSearchQuery,
+        onAreaFilterChange = viewModel::updateAreaFilter,
+        onClassFilterChange = viewModel::updateClassFilter,
+        onChanceFilterChange = viewModel::updateChanceFilter,
+        onClearFilters = viewModel::clearListFilters,
+        onEditStudent = viewModel::startEditStudent,
+        onDeleteStudent = viewModel::deleteStudent,
+        onNotifyMessage = viewModel::notifyMessage,
+        onRetry = { viewModel.verifyAccess() },
+        onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
+    )
+}
+
+@Composable
+private fun AreaManagementTabContent(viewModel: AdmissionsViewModel) {
+    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
+    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
+    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+    val studentsList = remember(studentsState) {
+        (studentsState as? UiState.Success)?.data.orEmpty()
+    }
+    AreaManagementScreen(
+        areasState = areasState,
+        students = studentsList,
+        isSubmitting = isSubmitting,
+        onAddArea = viewModel::addArea,
+        onUpdateArea = viewModel::updateArea,
+        onDeleteArea = viewModel::deleteArea,
+        onRetry = { viewModel.verifyAccess() },
+        onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
+    )
+}
+
+@Composable
+private fun AccountSheetHost(
+    viewModel: AdmissionsViewModel,
+    access: AccessState.Authorized,
+    onLogout: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val authorizedUsersState by viewModel.authorizedUsersState.collectAsStateWithLifecycle()
+    val areasState by viewModel.areasState.collectAsStateWithLifecycle()
+    val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
+    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
+    val areasList = remember(areasState) {
+        (areasState as? UiState.Success)?.data.orEmpty()
+    }
+    val studentsList = remember(studentsState) {
+        (studentsState as? UiState.Success)?.data.orEmpty()
+    }
+    AccountAndBackupSheet(
+        accessInfo = access,
+        authorizedUsersState = authorizedUsersState,
+        areas = areasList,
+        students = studentsList,
+        isSubmitting = isSubmitting,
+        onAddAuthorizedUser = viewModel::addAuthorizedUser,
+        onRemoveAuthorizedUser = viewModel::removeAuthorizedUser,
+        onRestoreBackup = viewModel::restoreBackup,
+        onNotifyMessage = viewModel::notifyMessage,
+        onLogout = onLogout,
+        onDismiss = onDismiss
+    )
 }

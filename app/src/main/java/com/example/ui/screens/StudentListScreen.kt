@@ -185,9 +185,16 @@ fun StudentListScreen(
         }
     }
 
-    fun launchPdfDownload(student: Student) {
-        pdfTargetStudent = student
-        savePdfLauncher.launch(BengaliPdfGenerator.suggestedPdfFileName(student))
+    val launchPdfDownload = remember(savePdfLauncher) {
+        { student: Student ->
+            pdfTargetStudent = student
+            savePdfLauncher.launch(BengaliPdfGenerator.suggestedPdfFileName(student))
+        }
+    }
+    val selectStudentCard = remember {
+        { student: Student ->
+            selectedStudent = student
+        }
     }
 
     fun launchPdfShareOrView(student: Student) {
@@ -537,15 +544,18 @@ fun StudentListScreen(
                         ) {
                             items(
                                 items = filteredStudents,
-                                key = { it.id }
+                                key = { it.id },
+                                contentType = { "student_card" }
                             ) { student ->
                                 StudentListCard(
                                     student = student,
-                                    onCardClick = { selectedStudent = student },
-                                    onDownloadPdfClick = { launchPdfDownload(student) }
+                                    onCardClick = selectStudentCard,
+                                    onDownloadPdfClick = launchPdfDownload
                                 )
                             }
-                            item { Spacer(modifier = Modifier.height(8.dp)) }
+                            item(key = "list_bottom_spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
                         }
                     }
                 }
@@ -767,7 +777,20 @@ private fun StudentProfileSheetContent(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val initialChar = student.studentName.trim().firstOrNull()?.toString() ?: "শ"
+    val initialChar = remember(student.studentName) {
+        student.studentName.trim().firstOrNull()?.toString() ?: "শ"
+    }
+    val resolvedClass = remember(student.studentClass) { student.resolvedClass() }
+    val resolvedChance = remember(student.admissionChance) { student.resolvedChance() }
+    val mobileBn = remember(student.mobileNumber) {
+        BengaliFormatters.toBengaliDigits(student.mobileNumber)
+    }
+    val createdAtText = remember(student.createdAt) {
+        BengaliFormatters.formatDateTime(student.createdAt)
+    }
+    val updatedAtText = remember(student.updatedAt, student.createdAt) {
+        BengaliFormatters.formatDateTime(student.updatedAt ?: student.createdAt)
+    }
 
     Column(
         modifier = Modifier
@@ -813,7 +836,7 @@ private fun StudentProfileSheetContent(
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "শিক্ষার্থী প্রোফাইল • ${student.resolvedClass()}",
+                                text = "শিক্ষার্থী প্রোফাইল • $resolvedClass",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color(0xFFFFE29A)
                             )
@@ -825,7 +848,7 @@ private fun StudentProfileSheetContent(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            ChanceBadge(chance = student.resolvedChance())
+                            ChanceBadge(chance = resolvedChance)
                         }
                     }
 
@@ -867,7 +890,7 @@ private fun StudentProfileSheetContent(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = BengaliFormatters.toBengaliDigits(student.mobileNumber),
+                                    text = mobileBn,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White
                                 )
@@ -892,7 +915,7 @@ private fun StudentProfileSheetContent(
             ProfileFieldTile(
                 icon = Icons.Filled.School,
                 label = "শ্রেণি",
-                value = student.resolvedClass()
+                value = resolvedClass
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ProfileFieldTile(
@@ -928,7 +951,7 @@ private fun StudentProfileSheetContent(
                     ProfileFieldTile(
                         icon = Icons.Filled.Phone,
                         label = "মোবাইল নম্বর",
-                        value = BengaliFormatters.toBengaliDigits(student.mobileNumber)
+                        value = mobileBn
                     )
                 }
                 OutlinedButton(
@@ -956,19 +979,19 @@ private fun StudentProfileSheetContent(
             ProfileFieldTile(
                 icon = Icons.Filled.Verified,
                 label = "ভর্তি সম্ভাবনা",
-                value = student.resolvedChance().labelBn
+                value = resolvedChance.labelBn
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ProfileFieldTile(
                 icon = Icons.Filled.Event,
                 label = "নথিভুক্তির সময়",
-                value = BengaliFormatters.formatDateTime(student.createdAt)
+                value = createdAtText
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ProfileFieldTile(
                 icon = Icons.Filled.Event,
                 label = "সর্বশেষ হালনাগাদ",
-                value = BengaliFormatters.formatDateTime(student.updatedAt ?: student.createdAt)
+                value = updatedAtText
             )
         }
 
@@ -1153,16 +1176,22 @@ private fun ProfileFieldTile(
 @Composable
 private fun StudentListCard(
     student: Student,
-    onCardClick: () -> Unit,
-    onDownloadPdfClick: () -> Unit
+    onCardClick: (Student) -> Unit,
+    onDownloadPdfClick: (Student) -> Unit
 ) {
+    val resolvedChance = remember(student.admissionChance) { student.resolvedChance() }
+    val resolvedClass = remember(student.studentClass) { student.resolvedClass() }
+    val mobileBn = remember(student.mobileNumber) {
+        BengaliFormatters.toBengaliDigits(student.mobileNumber)
+    }
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onCardClick)
+            .clickable { onCardClick(student) }
             .testTag("student_card_${student.id}")
     ) {
         Column(
@@ -1191,7 +1220,7 @@ private fun StudentListCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                ChanceBadge(chance = student.resolvedChance())
+                ChanceBadge(chance = resolvedChance)
             }
 
             Row(
@@ -1223,7 +1252,7 @@ private fun StudentListCard(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = student.resolvedClass(),
+                                    text = resolvedClass,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = NavyPrimary,
                                     fontWeight = FontWeight.SemiBold,
@@ -1268,7 +1297,7 @@ private fun StudentListCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = BengaliFormatters.toBengaliDigits(student.mobileNumber),
+                            text = mobileBn,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1276,7 +1305,7 @@ private fun StudentListCard(
                 }
 
                 IconButton(
-                    onClick = onDownloadPdfClick,
+                    onClick = { onDownloadPdfClick(student) },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("card_pdf_button_${student.id}")

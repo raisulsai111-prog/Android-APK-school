@@ -204,8 +204,15 @@ fun AreaManagementScreen(
                             )
                         }
 
-                        items(items = areas, key = { it.id }) { area ->
+                        items(
+                            items = areas,
+                            key = { it.id },
+                            contentType = { "area_card" }
+                        ) { area ->
                             val count = studentCountByArea[area.name] ?: 0
+                            val countText = remember(count) {
+                                "${BengaliFormatters.toBengaliDigits(count)} জন শিক্ষার্থী"
+                            }
                             Card(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -239,7 +246,7 @@ fun AreaManagementScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${BengaliFormatters.toBengaliDigits(count)} জন শিক্ষার্থী",
+                                            text = countText,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -276,7 +283,9 @@ fun AreaManagementScreen(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(8.dp)) }
+                    item(key = "areas_bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
             }
         }

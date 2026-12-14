@@ -367,11 +367,13 @@ fun AddEditStudentScreen(
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val options = listOf(
-                            Triple(AdmissionChance.CONFIRMED, "১. নিশ্চিত", ConfirmedBg to ConfirmedText),
-                            Triple(AdmissionChance.CONSIDERING, "২. ভেবে দেখবে", ConsideringBg to ConsideringText),
-                            Triple(AdmissionChance.NOT_SURE, "৩. নিশ্চিত না", NotSureBg to NotSureText)
-                        )
+                        val options = remember {
+                            listOf(
+                                Triple(AdmissionChance.CONFIRMED, "১. নিশ্চিত", ConfirmedBg to ConfirmedText),
+                                Triple(AdmissionChance.CONSIDERING, "২. ভেবে দেখবে", ConsideringBg to ConsideringText),
+                                Triple(AdmissionChance.NOT_SURE, "৩. নিশ্চিত না", NotSureBg to NotSureText)
+                            )
+                        }
                         options.forEach { (chance, title, colors) ->
                             val (bg, fg) = colors
                             val selected = admissionChance == chance
