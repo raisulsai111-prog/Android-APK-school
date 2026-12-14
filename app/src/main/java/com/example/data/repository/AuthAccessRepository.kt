@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AuthAccessRepository(
     private val db: FirebaseFirestore,
@@ -160,7 +161,11 @@ class AuthAccessRepository(
         )
     }.flowOn(Dispatchers.Default)
 
-    suspend fun addAuthorizedUser(emailInput: String, displayNameInput: String): Result<Unit> {
+    suspend fun addAuthorizedUser(
+        emailInput: String,
+        displayNameInput: String,
+        isOnline: Boolean
+    ): Result<WriteOutcome> {
         val cleanEmail = emailInput.trim().lowercase(Locale.ROOT)
         val cleanName = displayNameInput.trim().replace(Regex("\\s+"), " ").take(100)
         val emailRegex = Regex("^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$")
@@ -174,12 +179,14 @@ class AuthAccessRepository(
             val docRef = db.collection("authorized_users").document(cleanEmail)
             path = docRef.path
 
-            val existingSnap = docRef.get().await()
-            if (existingSnap.exists()) {
+            val existingSnap = withTimeoutOrNull(1800L) {
+                docRef.get().await()
+            }
+            if (existingSnap?.exists() == true) {
                 return Result.failure(IllegalArgumentException("এই ইমেইলটি ইতিমধ্যেই অনুমোদিত তালিকায় আছে।"))
             }
 
-            docRef.set(
+            val task = docRef.set(
                 mapOf(
                     "email" to cleanEmail,
                     "displayName" to cleanName,
@@ -189,8 +196,28 @@ class AuthAccessRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            Result.success(Unit)
+            )
+            if (isOnline) {
+                val synced = withTimeoutOrNull(2500L) {
+                    task.await()
+                    true
+                } ?: false
+                Result.success(
+                    WriteOutcome(
+                        syncedImmediately = synced,
+                        messageBn = if (synced) "অনুমোদিত গুগল অ্যাকাউন্ট যুক্ত করা হয়েছে।"
+                        else "অফলাইনে যুক্ত হয়েছে — সংযোগ ফিরলে ক্লাউডে সিঙ্ক হবে।"
+                    )
+                )
+            } else {
+                task.addOnFailureListener { handleFirestoreError(it, OperationType.CREATE, path) }
+                Result.success(
+                    WriteOutcome(
+                        syncedImmediately = false,
+                        messageBn = "অফলাইনে যুক্ত হয়েছে — সংযোগ ফিরলে ক্লাউডে সিঙ্ক হবে।"
+                    )
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -199,19 +226,46 @@ class AuthAccessRepository(
         }
     }
 
-    suspend fun removeAuthorizedUser(emailKey: String): Result<Unit> {
-        val cleanEmail = emailKey.trim().lowercase(Locale.ROOT)
-        var path = "authorized_users/$cleanEmail"
+    suspend fun removeAuthorizedUser(
+        emailKey: String,
+        emailFallback: String = "",
+        isOnline: Boolean = true
+    ): Result<WriteOutcome> {
+        val targetDocId = emailKey.trim().ifBlank { emailFallback.trim().lowercase(Locale.ROOT) }
+        if (targetDocId.isBlank()) {
+            return Result.failure(IllegalArgumentException("ব্যবহারকারীর অ্যাকাউন্ট তথ্য পাওয়া যায়নি।"))
+        }
+        var path = "authorized_users/$targetDocId"
         return try {
             val admin = requireSignedInUser()
             val adminEmail = admin.email?.trim()?.lowercase(Locale.ROOT).orEmpty()
-            if (cleanEmail == adminEmail) {
+            if (targetDocId.lowercase(Locale.ROOT) == adminEmail) {
                 return Result.failure(IllegalArgumentException("প্রধান প্রশাসক নিজের অ্যাকাউন্ট বাতিল করতে পারবেন না।"))
             }
-            val docRef = db.collection("authorized_users").document(cleanEmail)
+            val docRef = db.collection("authorized_users").document(targetDocId)
             path = docRef.path
-            docRef.delete().await()
-            Result.success(Unit)
+            val task = docRef.delete()
+            if (isOnline) {
+                val synced = withTimeoutOrNull(2500L) {
+                    task.await()
+                    true
+                } ?: false
+                Result.success(
+                    WriteOutcome(
+                        syncedImmediately = synced,
+                        messageBn = if (synced) "ব্যবহারকারীর অনুমোদন বাতিল করা হয়েছে।"
+                        else "অফলাইনে বাতিল করা হয়েছে — সংযোগ ফিরলে সিঙ্ক হবে।"
+                    )
+                )
+            } else {
+                task.addOnFailureListener { handleFirestoreError(it, OperationType.DELETE, path) }
+                Result.success(
+                    WriteOutcome(
+                        syncedImmediately = false,
+                        messageBn = "অফলাইনে বাতিল করা হয়েছে — সংযোগ ফিরলে সিঙ্ক হবে।"
+                    )
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

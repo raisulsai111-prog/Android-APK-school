@@ -121,8 +121,7 @@ service cloud.firestore {
              data.areaName.size() >= 1 &&
              data.areaName.size() <= 80 &&
              data.mobileNumber is string &&
-             data.mobileNumber.size() >= 6 &&
-             data.mobileNumber.size() <= 20 &&
+             (data.mobileNumber == '' || (data.mobileNumber.size() >= 6 && data.mobileNumber.size() <= 20)) &&
              data.admissionChance in ['CONFIRMED', 'CONSIDERING', 'NOT_SURE'] &&
              data.createdByUid is string &&
              data.createdByUid.size() >= 1 &&
@@ -199,9 +198,8 @@ service cloud.firestore {
                          )
                        );
       allow delete: if isChiefAdmin() &&
-                       isValidEmailKey(emailKey) &&
-                       existing().role != 'CHIEF_ADMIN' &&
-                       emailKey != callerEmail();
+                       existing().get('role', 'STAFF') != 'CHIEF_ADMIN' &&
+                       emailKey.lower() != callerEmail();
     }
 
     match /areas/{areaId} {

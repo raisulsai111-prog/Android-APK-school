@@ -62,18 +62,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.NavySecondary
+import com.example.ui.theme.NavyTertiary
+import com.example.util.AppThemeMode
 
 @Composable
 fun AuthScreen(
     isOnline: Boolean,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val isDark = LocalSchoolDarkTheme.current
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -93,7 +102,11 @@ fun AuthScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(NavyPrimary, NavySecondary, Color(0xFFF6F8FC))
+                    colors = if (isDark) {
+                        listOf(NavyPrimary, NavySecondary, Color(0xFF0A1424))
+                    } else {
+                        listOf(NavyPrimary, NavySecondary, Color(0xFFFFFFFF))
+                    }
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -102,10 +115,57 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            // Compact Theme Switcher Pill on Auth Screen
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.White.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val selected = themeMode == mode
+                        val icon = when (mode) {
+                            AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                            AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                            AppThemeMode.DARK -> Icons.Filled.DarkMode
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) Color.White else Color.Transparent,
+                            onClick = { onThemeModeChange(mode) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = mode.labelBn,
+                                    tint = if (selected) NavyPrimary else Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = mode.labelBn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) NavyPrimary else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
             Box(
                 modifier = Modifier
                     .size(116.dp)
@@ -277,11 +337,7 @@ fun AuthScreen(
                             .testTag("google_sign_in_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
-                                com.example.ui.theme.NavyTertiary
-                            } else {
-                                NavyPrimary
-                            },
+                            containerColor = if (isDark) NavyTertiary else NavyPrimary,
                             contentColor = Color.White
                         )
                     ) {
@@ -354,11 +410,11 @@ fun AccessCheckingScreen() {
                 modifier = Modifier
                     .size(84.dp)
                     .clip(CircleShape)
-                    .border(2.dp, NavyPrimary, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                 contentScale = ContentScale.Crop
             )
             Spacer(modifier = Modifier.height(20.dp))
-            CircularProgressIndicator(color = NavyPrimary)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = stringResource(id = R.string.checking_access),

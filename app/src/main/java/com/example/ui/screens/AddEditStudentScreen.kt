@@ -72,7 +72,9 @@ import com.example.ui.theme.ConfirmedBg
 import com.example.ui.theme.ConfirmedText
 import com.example.ui.theme.ConsideringBg
 import com.example.ui.theme.ConsideringText
+import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
+import com.example.ui.theme.NavyTertiary
 import com.example.ui.theme.NotSureBg
 import com.example.ui.theme.NotSureText
 import com.example.util.BengaliFormatters
@@ -345,7 +347,7 @@ fun AddEditStudentScreen(
                             formError = null
                         },
                         label = { Text(stringResource(id = R.string.label_mobile_number)) },
-                        placeholder = { Text("উদাহরণ: ০১৭১১-২২৩৩৪৪") },
+                        placeholder = { Text("উদাহরণ: ০১৭১১-২২৩৩৪৪ (না দিলে খালি রাখুন)") },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -367,15 +369,13 @@ fun AddEditStudentScreen(
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val options = remember {
-                            listOf(
-                                Triple(AdmissionChance.CONFIRMED, "১. নিশ্চিত", ConfirmedBg to ConfirmedText),
-                                Triple(AdmissionChance.CONSIDERING, "২. ভেবে দেখবে", ConsideringBg to ConsideringText),
-                                Triple(AdmissionChance.NOT_SURE, "৩. নিশ্চিত না", NotSureBg to NotSureText)
-                            )
-                        }
-                        options.forEach { (chance, title, colors) ->
-                            val (bg, fg) = colors
+                        val options = listOf(
+                            AdmissionChance.CONFIRMED to "১. নিশ্চিত",
+                            AdmissionChance.CONSIDERING to "২. ভেবে দেখবে",
+                            AdmissionChance.NOT_SURE to "৩. নিশ্চিত না"
+                        )
+                        options.forEach { (chance, title) ->
+                            val (bg, fg) = com.example.ui.theme.chanceColorsForTheme(chance)
                             val selected = admissionChance == chance
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -446,7 +446,7 @@ fun AddEditStudentScreen(
                                 cleanFather.isBlank() -> "পিতার নাম লিখুন।"
                                 cleanMother.isBlank() -> "মাতার নাম লিখুন।"
                                 cleanArea.isBlank() -> "এলাকার নাম নির্বাচন করুন।"
-                                !BengaliFormatters.isValidMobile(normMobile) -> "সঠিক মোবাইল নম্বর লিখুন (৬-১৫ অঙ্ক)।"
+                                !BengaliFormatters.isValidMobile(mobileNumber) -> "সঠিক মোবাইল নম্বর লিখুন (৬-১৫ অঙ্ক) অথবা খালি রাখুন।"
                                 else -> null
                             }
 
@@ -482,7 +482,7 @@ fun AddEditStudentScreen(
                             .testTag("save_student_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NavyPrimary,
+                            containerColor = if (LocalSchoolDarkTheme.current) NavyTertiary else NavyPrimary,
                             contentColor = Color.White
                         )
                     ) {

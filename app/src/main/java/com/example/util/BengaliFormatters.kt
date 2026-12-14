@@ -83,7 +83,9 @@ object BengaliFormatters {
     }
 
     fun isValidMobile(input: String): Boolean {
-        val normalized = normalizeMobile(input)
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return true
+        val normalized = normalizeMobile(trimmed)
         var digitsCount = 0
         for (i in 0 until normalized.length) {
             if (normalized[i].isDigit()) digitsCount++

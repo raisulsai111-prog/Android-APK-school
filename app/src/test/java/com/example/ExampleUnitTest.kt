@@ -22,6 +22,9 @@ class ExampleUnitTest {
         assertEquals("১২৩৪", BengaliFormatters.toBengaliDigits(1234))
         assertEquals("01711223344", BengaliFormatters.normalizeMobile("+880১৭১১-২২৩৩৪৪"))
         assertTrue(BengaliFormatters.isValidMobile("01711223344"))
+        assertTrue(BengaliFormatters.isValidMobile(""))
+        assertTrue(BengaliFormatters.isValidMobile("   "))
+        assertFalse(BengaliFormatters.isValidMobile("abc"))
         assertFalse(BengaliFormatters.isValidMobile("123"))
     }
 }

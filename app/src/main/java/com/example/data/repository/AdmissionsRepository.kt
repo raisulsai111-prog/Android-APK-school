@@ -267,23 +267,23 @@ class AdmissionsRepository(
         val normalizedMobile = BengaliFormatters.normalizeMobile(mobileInput)
 
         val validationError = validateStudentFields(
-            studentName, studentClass, fatherName, motherName, areaName, normalizedMobile
+            studentName, studentClass, fatherName, motherName, areaName, mobileInput, normalizedMobile
         )
         if (validationError != null) {
             return Result.failure(IllegalArgumentException(validationError))
         }
 
-        // Prevent duplicate entries (same normalized mobile OR exact same student+father+mobile)
+        // Same mobile number may belong to multiple students (e.g., siblings);
+        // only guard against accidentally adding the exact same student record twice.
         val isDuplicate = existingStudents.any { existing ->
-            val existingMobile = BengaliFormatters.normalizeMobile(existing.mobileNumber)
-            val samePerson = BengaliFormatters.normalizeText(existing.studentName) == BengaliFormatters.normalizeText(studentName) &&
-                BengaliFormatters.normalizeText(existing.fatherName) == BengaliFormatters.normalizeText(fatherName)
-            (existingMobile == normalizedMobile && samePerson) ||
-                (existingMobile == normalizedMobile && normalizedMobile.length >= 10)
+            BengaliFormatters.normalizeText(existing.studentName) == BengaliFormatters.normalizeText(studentName) &&
+                BengaliFormatters.normalizeText(existing.fatherName) == BengaliFormatters.normalizeText(fatherName) &&
+                BengaliFormatters.normalizeText(existing.motherName) == BengaliFormatters.normalizeText(motherName) &&
+                BengaliFormatters.normalizeText(existing.resolvedClass()) == BengaliFormatters.normalizeText(studentClass)
         }
         if (isDuplicate) {
             return Result.failure(
-                IllegalArgumentException("এই মোবাইল নম্বর বা শিক্ষার্থীর তথ্য ইতিমধ্যেই তালিকায় সংরক্ষিত আছে।")
+                IllegalArgumentException("এই শিক্ষার্থীর তথ্য ইতিমধ্যেই তালিকায় সংরক্ষিত আছে।")
             )
         }
 
@@ -360,21 +360,10 @@ class AdmissionsRepository(
         val normalizedMobile = BengaliFormatters.normalizeMobile(mobileInput)
 
         val validationError = validateStudentFields(
-            studentName, studentClass, fatherName, motherName, areaName, normalizedMobile
+            studentName, studentClass, fatherName, motherName, areaName, mobileInput, normalizedMobile
         )
         if (validationError != null) {
             return Result.failure(IllegalArgumentException(validationError))
-        }
-
-        val duplicateOther = existingStudents.any { existing ->
-            existing.id != studentId &&
-                BengaliFormatters.normalizeMobile(existing.mobileNumber) == normalizedMobile &&
-                normalizedMobile.length >= 10
-        }
-        if (duplicateOther) {
-            return Result.failure(
-                IllegalArgumentException("এই মোবাইল নম্বরটি অন্য আরেকজন শিক্ষার্থীর নামে সংরক্ষিত আছে।")
-            )
         }
 
         val docRef = db.collection("students").document(studentId)
@@ -473,8 +462,15 @@ class AdmissionsRepository(
                 .toMutableSet()
             val seenAreaIds = existingAreas.map { it.id }.toMutableSet()
 
-            val seenMobiles = existingStudents
-                .map { BengaliFormatters.normalizeMobile(it.mobileNumber) }
+            val seenStudentKeys = existingStudents
+                .map {
+                    listOf(
+                        BengaliFormatters.normalizeText(it.studentName),
+                        BengaliFormatters.normalizeText(it.fatherName),
+                        BengaliFormatters.normalizeText(it.motherName),
+                        BengaliFormatters.normalizeText(it.resolvedClass())
+                    ).joinToString("|")
+                }
                 .toMutableSet()
             val seenStudentIds = existingStudents.map { it.id }.toMutableSet()
 
@@ -511,13 +507,19 @@ class AdmissionsRepository(
 
             for (student in payload.students) {
                 val normMobile = BengaliFormatters.normalizeMobile(student.mobileNumber)
-                if ((normMobile.length >= 6 && normMobile in seenMobiles) ||
+                val studentKey = listOf(
+                    BengaliFormatters.normalizeText(student.studentName),
+                    BengaliFormatters.normalizeText(student.fatherName),
+                    BengaliFormatters.normalizeText(student.motherName),
+                    BengaliFormatters.normalizeText(student.studentClass)
+                ).joinToString("|")
+                if (studentKey in seenStudentKeys ||
                     (student.id.isNotBlank() && student.id in seenStudentIds)
                 ) {
                     skippedDuplicates++
                     continue
                 }
-                seenMobiles.add(normMobile)
+                seenStudentKeys.add(studentKey)
                 val docRef = if (student.id.isNotBlank()) {
                     db.collection("students").document(student.id)
                 } else {
@@ -585,6 +587,7 @@ class AdmissionsRepository(
         fatherName: String,
         motherName: String,
         areaName: String,
+        rawMobileInput: String,
         normalizedMobile: String
     ): String? {
         if (studentName.isBlank() || studentName.length > 100) {
@@ -602,8 +605,11 @@ class AdmissionsRepository(
         if (areaName.isBlank() || areaName.length > 80) {
             return "এলাকার নাম নির্বাচন করুন।"
         }
-        if (!BengaliFormatters.isValidMobile(normalizedMobile)) {
-            return "সঠিক মোবাইল নম্বর লিখুন (কমপক্ষে ৬-১৫ অঙ্ক)।"
+        if (rawMobileInput.isNotBlank() && !BengaliFormatters.isValidMobile(rawMobileInput)) {
+            return "সঠিক মোবাইল নম্বর লিখুন (৬-১৫ অঙ্ক) অথবা খালি রাখুন।"
+        }
+        if (normalizedMobile.isNotEmpty() && !BengaliFormatters.isValidMobile(normalizedMobile)) {
+            return "সঠিক মোবাইল নম্বর লিখুন (৬-১৫ অঙ্ক) অথবা খালি রাখুন।"
         }
         return null
     }

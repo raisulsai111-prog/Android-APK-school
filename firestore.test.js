@@ -263,6 +263,67 @@ test("Chief Admin can add/remove staff; Staff can manage students & areas but ca
     })
   );
 
+  // Another student can share the exact same mobileNumber (e.g., siblings)
+  await assertSucceeds(
+    staffDb.collection("students").doc("student_sibling").set({
+      studentName: "তাসনিম আহমেদ",
+      studentClass: "তৃতীয় শ্রেণী",
+      fatherName: "রফিকুল ইসলাম",
+      motherName: "সালমা বেগম",
+      areaId: "area_bazar",
+      areaName: "বাজার পাড়া",
+      mobileNumber: "01711223344",
+      admissionChance: "CONFIRMED",
+      createdByUid: STAFF_UID,
+      updatedByUid: STAFF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student can be created and updated without a mobileNumber (empty string)
+  await assertSucceeds(
+    staffDb.collection("students").doc("student_no_phone").set({
+      studentName: "মাহমুদুল হাসান",
+      studentClass: "চতুর্থ শ্রেণী",
+      fatherName: "আব্দুল করিম",
+      motherName: "নাজমা বেগম",
+      areaId: "area_bazar",
+      areaName: "বাজার পাড়া",
+      mobileNumber: "",
+      admissionChance: "NOT_SURE",
+      createdByUid: STAFF_UID,
+      updatedByUid: STAFF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    staffDb.collection("students").doc("student_1").update({
+      mobileNumber: "",
+      updatedByUid: STAFF_UID,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Reject short non-empty mobileNumber (1..5 chars)
+  await assertFails(
+    staffDb.collection("students").doc("student_bad_phone").set({
+      studentName: "অন্য শিক্ষার্থী",
+      studentClass: "পঞ্চম শ্রেণী",
+      fatherName: "করিম উদ্দিন",
+      motherName: "রহিমা বেগম",
+      areaId: "area_bazar",
+      areaName: "বাজার পাড়া",
+      mobileNumber: "123",
+      admissionChance: "CONFIRMED",
+      createdByUid: STAFF_UID,
+      updatedByUid: STAFF_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
   // Reject immutable createdAt tamper or future timestamp
   await assertFails(
     staffDb.collection("students").doc("student_1").update({
@@ -282,6 +343,26 @@ test("Chief Admin can add/remove staff; Staff can manage students & areas but ca
   // Chief Admin removes staff, and cannot delete themselves
   await assertFails(adminDb.collection("authorized_users").doc(ADMIN_EMAIL).delete());
   await assertSucceeds(adminDb.collection("authorized_users").doc(STAFF_EMAIL).delete());
+
+  // Chief Admin can also remove a mixed-case manual entry
+  await adminDb.collection("authorized_users").doc("LegacyUser@Gmail.com").set({
+    email: "LegacyUser@Gmail.com",
+    displayName: "Legacy",
+    role: "STAFF",
+    uid: "",
+    addedByUid: ADMIN_UID,
+    createdAt: new Date(Date.now() - 500),
+    updatedAt: new Date(Date.now() - 500),
+  }).catch(() => {});
+  await assertSucceeds(
+    testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection("authorized_users").doc("LegacyUser@Gmail.com").set({
+        email: "LegacyUser@Gmail.com",
+        displayName: "Legacy",
+      });
+    })
+  );
+  await assertSucceeds(adminDb.collection("authorized_users").doc("LegacyUser@Gmail.com").delete());
 
   // Removed staff immediately loses access
   await assertFails(staffDb.collection("students").get());

@@ -2,10 +2,14 @@ package com.example.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,17 +26,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,7 +53,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +62,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AccessState
@@ -67,9 +78,16 @@ import com.example.data.model.AuthorizedUser
 import com.example.data.model.Student
 import com.example.data.model.UiState
 import com.example.data.model.UserRole
+import com.example.ui.theme.ConfirmedBg
+import com.example.ui.theme.ConfirmedBgDark
+import com.example.ui.theme.ConfirmedText
+import com.example.ui.theme.ConfirmedTextDark
 import com.example.ui.theme.GoldContainer
+import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
+import com.example.ui.theme.NavyTertiary
 import com.example.ui.theme.OnGoldContainer
+import com.example.util.AppThemeMode
 import com.example.util.BackupManager
 import com.example.util.BackupPayload
 import com.example.util.BengaliFormatters
@@ -83,8 +101,20 @@ fun AccountAndBackupSheet(
     areas: List<Area>,
     students: List<Student>,
     isSubmitting: Boolean,
-    onAddAuthorizedUser: (email: String, name: String, onSuccess: () -> Unit) -> Unit,
-    onRemoveAuthorizedUser: (emailKey: String) -> Unit,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onAddAuthorizedUser: (
+        email: String,
+        name: String,
+        onSuccess: (String) -> Unit,
+        onFailure: (String) -> Unit
+    ) -> Unit,
+    onRemoveAuthorizedUser: (
+        emailKey: String,
+        emailFallback: String,
+        onSuccess: (String) -> Unit,
+        onFailure: (String) -> Unit
+    ) -> Unit,
     onRestoreBackup: (BackupPayload) -> Unit,
     onNotifyMessage: (String) -> Unit,
     onLogout: () -> Unit,
@@ -93,10 +123,13 @@ fun AccountAndBackupSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalSchoolDarkTheme.current
+    val primaryBtnBg = if (isDark) NavyTertiary else NavyPrimary
 
     var newUserEmail by remember { mutableStateOf("") }
     var newUserName by remember { mutableStateOf("") }
-    var userToRemove by remember { mutableStateOf<AuthorizedUser?>(null) }
+    var pendingDeleteKey by remember { mutableStateOf<String?>(null) }
+    var sheetFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -106,10 +139,14 @@ fun AccountAndBackupSheet(
                 val res = BackupManager.writeBackupToUri(context, uri, areas, students)
                 res.fold(
                     onSuccess = {
-                        onNotifyMessage("সম্পূর্ণ ব্যাকআপ ফাইল সফলভাবে সংরক্ষিত হয়েছে।")
+                        val msg = "সম্পূর্ণ ব্যাকআপ ফাইল সফলভাবে সংরক্ষিত হয়েছে।"
+                        sheetFeedback = true to msg
+                        onNotifyMessage(msg)
                     },
                     onFailure = {
-                        onNotifyMessage("ব্যাকআপ সংরক্ষণ করা যায়নি।")
+                        val msg = "ব্যাকআপ সংরক্ষণ করা যায়নি।"
+                        sheetFeedback = false to msg
+                        onNotifyMessage(msg)
                     }
                 )
             }
@@ -125,9 +162,12 @@ fun AccountAndBackupSheet(
                 res.fold(
                     onSuccess = { payload ->
                         onRestoreBackup(payload)
+                        sheetFeedback = true to "ব্যাকআপ পুনরুদ্ধার প্রক্রিয়া শুরু হয়েছে।"
                     },
                     onFailure = { error ->
-                        onNotifyMessage(error.message ?: "ব্যাকআপ ফাইল পড়া যায়নি।")
+                        val msg = error.message ?: "ব্যাকআপ ফাইল পড়া যায়নি।"
+                        sheetFeedback = false to msg
+                        onNotifyMessage(msg)
                     }
                 )
             }
@@ -206,6 +246,124 @@ fun AccountAndBackupSheet(
                 }
             }
 
+            // Theme Selection Card (Light / Dark / System)
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(id = R.string.theme_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val selected = themeMode == mode
+                            val icon = when (mode) {
+                                AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                AppThemeMode.DARK -> Icons.Filled.DarkMode
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) primaryBtnBg else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onThemeModeChange(mode) }
+                                    .testTag("sheet_theme_option_${mode.storageKey.lowercase()}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = mode.labelBn,
+                                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = mode.labelBn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Inline visible feedback banner inside the sheet
+            AnimatedVisibility(visible = sheetFeedback != null) {
+                val feedback = sheetFeedback
+                if (feedback != null) {
+                    val (isSuccess, msg) = feedback
+                    val bgColor = if (isSuccess) {
+                        if (isDark) ConfirmedBgDark else ConfirmedBg
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    }
+                    val fgColor = if (isSuccess) {
+                        if (isDark) ConfirmedTextDark else ConfirmedText
+                    } else {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = bgColor,
+                        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isSuccess) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                tint = fgColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = fgColor
+                            )
+                        }
+                    }
+                }
+            }
+
             // Chief Admin: Authorized Users Management
             if (accessInfo.role == UserRole.CHIEF_ADMIN) {
                 Card(
@@ -217,18 +375,30 @@ fun AccountAndBackupSheet(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(id = R.string.authorized_users_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Security,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(id = R.string.authorized_users_title),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
+                            if (isSubmitting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            }
                         }
 
                         OutlinedTextField(
@@ -256,10 +426,19 @@ fun AccountAndBackupSheet(
 
                         Button(
                             onClick = {
-                                onAddAuthorizedUser(newUserEmail, newUserName) {
-                                    newUserEmail = ""
-                                    newUserName = ""
-                                }
+                                sheetFeedback = null
+                                onAddAuthorizedUser(
+                                    newUserEmail,
+                                    newUserName,
+                                    { msg ->
+                                        newUserEmail = ""
+                                        newUserName = ""
+                                        sheetFeedback = true to msg
+                                    },
+                                    { msg ->
+                                        sheetFeedback = false to msg
+                                    }
+                                )
                             },
                             enabled = newUserEmail.isNotBlank() && !isSubmitting,
                             modifier = Modifier
@@ -268,7 +447,7 @@ fun AccountAndBackupSheet(
                                 .testTag("admin_add_user_button"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NavyPrimary,
+                                containerColor = primaryBtnBg,
                                 contentColor = Color.White
                             )
                         ) {
@@ -292,41 +471,118 @@ fun AccountAndBackupSheet(
                             )
                             is UiState.Success -> {
                                 authorizedUsersState.data.forEach { authUser ->
-                                    Row(
+                                    val rowKey = authUser.emailKey.ifBlank { authUser.email }
+                                    val isCurrentAdminEmail = authUser.email.equals(accessInfo.email, ignoreCase = true) ||
+                                        rowKey.equals(accessInfo.email, ignoreCase = true)
+                                    val canDelete = authUser.resolvedRole() != UserRole.CHIEF_ADMIN && !isCurrentAdminEmail
+                                    val isConfirmingDelete = pendingDeleteKey == rowKey
+
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = authUser.displayName.ifBlank { authUser.email },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (isConfirmingDelete) {
+                                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                                                } else {
+                                                    Color.Transparent
+                                                }
                                             )
-                                            if (authUser.displayName.isNotBlank()) {
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = authUser.email,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = authUser.displayName.ifBlank { authUser.email },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                if (authUser.displayName.isNotBlank()) {
+                                                    Text(
+                                                        text = authUser.email,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Text(
+                                                    text = authUser.resolvedRole().labelBn,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
-                                            Text(
-                                                text = authUser.resolvedRole().labelBn,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                                            if (canDelete) {
+                                                IconButton(
+                                                    onClick = {
+                                                        sheetFeedback = null
+                                                        pendingDeleteKey = if (isConfirmingDelete) null else rowKey
+                                                    },
+                                                    enabled = !isSubmitting,
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("delete_authorized_user_${rowKey}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = "অনুমোদন বাতিল",
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            }
                                         }
-                                        if (authUser.resolvedRole() != UserRole.CHIEF_ADMIN) {
-                                            IconButton(
-                                                onClick = { userToRemove = authUser },
-                                                modifier = Modifier.size(48.dp)
+
+                                        // Inline confirmation right inside the BottomSheet (avoids Dialog-over-Sheet tap/focus issues)
+                                        AnimatedVisibility(visible = isConfirmingDelete) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 2.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Delete,
-                                                    contentDescription = "অনুমোদন বাতিল",
-                                                    tint = MaterialTheme.colorScheme.error
+                                                Text(
+                                                    text = "অনুমোদন বাতিল করবেন?",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.weight(1f)
                                                 )
+                                                OutlinedButton(
+                                                    onClick = { pendingDeleteKey = null },
+                                                    enabled = !isSubmitting,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    modifier = Modifier.height(38.dp)
+                                                ) {
+                                                    Text("থাক", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        pendingDeleteKey = null
+                                                        sheetFeedback = null
+                                                        onRemoveAuthorizedUser(
+                                                            rowKey,
+                                                            authUser.email,
+                                                            { msg -> sheetFeedback = true to msg },
+                                                            { msg -> sheetFeedback = false to msg }
+                                                        )
+                                                    },
+                                                    enabled = !isSubmitting,
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.error,
+                                                        contentColor = Color.White
+                                                    ),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    modifier = Modifier
+                                                        .height(38.dp)
+                                                        .testTag("confirm_delete_authorized_user_${rowKey}")
+                                                ) {
+                                                    Text("হ্যাঁ, মুছুন", style = MaterialTheme.typography.labelMedium)
+                                                }
                                             }
                                         }
                                     }
@@ -377,7 +633,7 @@ fun AccountAndBackupSheet(
                             .testTag("export_backup_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NavyPrimary,
+                            containerColor = primaryBtnBg,
                             contentColor = Color.White
                         )
                     ) {
@@ -458,35 +714,5 @@ fun AccountAndBackupSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
-    }
-
-    val removeTarget = userToRemove
-    if (removeTarget != null) {
-        AlertDialog(
-            onDismissRequest = { userToRemove = null },
-            title = { Text("ব্যবহারকারীর অনুমোদন বাতিল করবেন?") },
-            text = {
-                Text("‘${removeTarget.email}’ অ্যাকাউন্টটি আর এই অ্যাপের তথ্য দেখতে বা পরিবর্তন করতে পারবে না।")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        userToRemove = null
-                        onRemoveAuthorizedUser(removeTarget.emailKey)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text("বাতিল করুন")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { userToRemove = null }) {
-                    Text("থাক")
-                }
-            }
-        )
     }
 }

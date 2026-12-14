@@ -21,19 +21,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,22 +58,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AdmissionChance
-import com.example.ui.theme.ConfirmedBg
-import com.example.ui.theme.ConfirmedText
-import com.example.ui.theme.ConsideringBg
-import com.example.ui.theme.ConsideringText
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyPrimary
-import com.example.ui.theme.NotSureBg
-import com.example.ui.theme.NotSureText
 import com.example.ui.theme.OfflineWarningBg
 import com.example.ui.theme.OfflineWarningText
+import com.example.ui.theme.chanceColorsForTheme
+import com.example.util.AppThemeMode
 
 @Composable
 fun SchoolTopBar(
     isOnline: Boolean,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onAccountClick: () -> Unit
 ) {
+    var themeMenuExpanded by remember { mutableStateOf(false) }
+
     Surface(
         color = NavyPrimary,
         contentColor = Color.White,
@@ -113,10 +123,83 @@ fun SchoolTopBar(
                                 "অফলাইন মোড (স্থানীয় সংরক্ষণ)"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isOnline) Color(0xFFD5E6FF) else Color(0xFFFFE0A3)
+                            color = if (isOnline) Color(0xFFD5E6FF) else Color(0xFFFFE0A3),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                Box {
+                    IconButton(
+                        onClick = { themeMenuExpanded = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("topbar_theme_button")
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = when (themeMode) {
+                                        AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                        AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                        AppThemeMode.DARK -> Icons.Filled.DarkMode
+                                    },
+                                    contentDescription = stringResource(id = R.string.theme_menu_cd),
+                                    tint = Color(0xFFFFE29A),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = themeMenuExpanded,
+                        onDismissRequest = { themeMenuExpanded = false }
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val icon = when (mode) {
+                                AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
+                                AppThemeMode.LIGHT -> Icons.Filled.LightMode
+                                AppThemeMode.DARK -> Icons.Filled.DarkMode
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "${mode.labelBn} থিম",
+                                        fontWeight = if (themeMode == mode) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (themeMode == mode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (themeMode == mode) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    themeMenuExpanded = false
+                                    onThemeModeChange(mode)
+                                },
+                                modifier = Modifier.testTag("topbar_theme_option_${mode.storageKey.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = onAccountClick,
                     modifier = Modifier
@@ -126,14 +209,14 @@ fun SchoolTopBar(
                     Surface(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.16f),
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.ManageAccounts,
                                 contentDescription = stringResource(id = R.string.account_menu_cd),
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -183,11 +266,7 @@ fun ChanceBadge(
     chance: AdmissionChance,
     modifier: Modifier = Modifier
 ) {
-    val (bg, fg) = when (chance) {
-        AdmissionChance.CONFIRMED -> ConfirmedBg to ConfirmedText
-        AdmissionChance.CONSIDERING -> ConsideringBg to ConsideringText
-        AdmissionChance.NOT_SURE -> NotSureBg to NotSureText
-    }
+    val (bg, fg) = chanceColorsForTheme(chance)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),

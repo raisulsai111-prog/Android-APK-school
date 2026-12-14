@@ -140,7 +140,7 @@ object BackupManager {
                     fatherName.isNotBlank() &&
                     motherName.isNotBlank() &&
                     areaName.isNotBlank() &&
-                    mobileRaw.length >= 6
+                    (mobileRaw.isEmpty() || BengaliFormatters.isValidMobile(mobileRaw))
                 ) {
                     studentList.add(
                         BackupStudentItem(

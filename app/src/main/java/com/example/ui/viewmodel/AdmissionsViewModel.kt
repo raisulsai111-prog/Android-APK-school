@@ -427,36 +427,55 @@ class AdmissionsViewModel(
         }
     }
 
-    fun addAuthorizedUser(email: String, displayName: String, onSuccess: () -> Unit = {}) {
+    fun addAuthorizedUser(
+        email: String,
+        displayName: String,
+        onSuccess: (String) -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
         if (_isSubmitting.value) return
         viewModelScope.launch {
             _isSubmitting.value = true
-            val result = authAccessRepository.addAuthorizedUser(email, displayName)
+            val result = authAccessRepository.addAuthorizedUser(email, displayName, isOnline.value)
             _isSubmitting.value = false
             result.fold(
-                onSuccess = {
-                    _snackbarMessages.tryEmit("অনুমোদিত গুগল অ্যাকাউন্ট যুক্ত করা হয়েছে।")
-                    onSuccess()
+                onSuccess = { outcome ->
+                    _snackbarMessages.tryEmit(outcome.messageBn)
+                    onSuccess(outcome.messageBn)
                 },
                 onFailure = { error ->
-                    _snackbarMessages.tryEmit(error.message ?: friendlyBengaliError(error))
+                    val msg = error.message ?: friendlyBengaliError(error)
+                    _snackbarMessages.tryEmit(msg)
+                    onFailure(msg)
                 }
             )
         }
     }
 
-    fun removeAuthorizedUser(emailKey: String) {
+    fun removeAuthorizedUser(
+        emailKey: String,
+        emailFallback: String = "",
+        onSuccess: (String) -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
         if (_isSubmitting.value) return
         viewModelScope.launch {
             _isSubmitting.value = true
-            val result = authAccessRepository.removeAuthorizedUser(emailKey)
+            val result = authAccessRepository.removeAuthorizedUser(
+                emailKey = emailKey,
+                emailFallback = emailFallback,
+                isOnline = isOnline.value
+            )
             _isSubmitting.value = false
             result.fold(
-                onSuccess = {
-                    _snackbarMessages.tryEmit("ব্যবহারকারীর অনুমোদন বাতিল করা হয়েছে।")
+                onSuccess = { outcome ->
+                    _snackbarMessages.tryEmit(outcome.messageBn)
+                    onSuccess(outcome.messageBn)
                 },
                 onFailure = { error ->
-                    _snackbarMessages.tryEmit(error.message ?: friendlyBengaliError(error))
+                    val msg = error.message ?: friendlyBengaliError(error)
+                    _snackbarMessages.tryEmit(msg)
+                    onFailure(msg)
                 }
             )
         }

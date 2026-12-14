@@ -76,19 +76,40 @@ import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.SchoolTheme
 import com.example.ui.viewmodel.AdmissionsViewModel
 import com.example.ui.viewmodel.AppTab
+import com.example.util.AppThemeMode
 import com.example.util.NetworkMonitor
+import com.example.util.ThemePreferences
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SchoolTheme {
-                AppContent()
+            val context = LocalContext.current
+            val themePrefs = remember(context.applicationContext) {
+                ThemePreferences(context.applicationContext)
+            }
+            val themeMode by themePrefs.themeModeFlow.collectAsStateWithLifecycle(
+                initialValue = AppThemeMode.SYSTEM
+            )
+            val appScope = rememberCoroutineScope()
+            val updateThemeMode: (AppThemeMode) -> Unit = remember(themePrefs, appScope) {
+                { newMode ->
+                    appScope.launch {
+                        themePrefs.setThemeMode(newMode)
+                    }
+                }
+            }
+            SchoolTheme(themeMode = themeMode) {
+                AppContent(
+                    themeMode = themeMode,
+                    onThemeModeChange = updateThemeMode
+                )
             }
         }
     }
@@ -134,7 +155,10 @@ private val mainDestinations = listOf(
 )
 
 @Composable
-fun AppContent() {
+fun AppContent(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    onThemeModeChange: (AppThemeMode) -> Unit = {}
+) {
     val context = LocalContext.current
     val firebaseAuth = remember {
         try {
@@ -167,6 +191,8 @@ fun AppContent() {
         val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
         AuthScreen(
             isOnline = isOnline,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
             onAuthSuccess = {
                 currentUser = firebaseAuth?.currentUser
             }
@@ -194,7 +220,9 @@ fun AppContent() {
                 }
             )
             AuthenticatedAppShell(
-                viewModel = viewModel
+                viewModel = viewModel,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange
             )
         }
     }
@@ -202,7 +230,9 @@ fun AppContent() {
 
 @Composable
 private fun AuthenticatedAppShell(
-    viewModel: AdmissionsViewModel
+    viewModel: AdmissionsViewModel,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -249,6 +279,8 @@ private fun AuthenticatedAppShell(
                 topBar = {
                     TopStatusSection(
                         viewModel = viewModel,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
                         onAccountClick = { showAccountSheet = true }
                     )
                 },
@@ -280,6 +312,8 @@ private fun AuthenticatedAppShell(
                 AccountSheetHost(
                     viewModel = viewModel,
                     access = access,
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
                     onLogout = {
                         showAccountSheet = false
                         performLogout()
@@ -294,12 +328,16 @@ private fun AuthenticatedAppShell(
 @Composable
 private fun TopStatusSection(
     viewModel: AdmissionsViewModel,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onAccountClick: () -> Unit
 ) {
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     Column {
         SchoolTopBar(
             isOnline = isOnline,
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange,
             onAccountClick = onAccountClick
         )
         OfflineStatusBanner(isOnline = isOnline)
@@ -333,8 +371,8 @@ private fun BottomNavigationSection(viewModel: AdmissionsViewModel) {
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = NavyPrimary,
-                    selectedTextColor = NavyPrimary,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                 ),
                 modifier = Modifier.testTag(dest.testTag)
@@ -368,8 +406,8 @@ private fun SideNavigationRailSection(viewModel: AdmissionsViewModel) {
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = NavyPrimary,
-                    selectedTextColor = NavyPrimary,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                 ),
                 modifier = Modifier.testTag(dest.testTag)
@@ -508,6 +546,8 @@ private fun AreaManagementTabContent(viewModel: AdmissionsViewModel) {
 private fun AccountSheetHost(
     viewModel: AdmissionsViewModel,
     access: AccessState.Authorized,
+    themeMode: AppThemeMode,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -527,6 +567,8 @@ private fun AccountSheetHost(
         areas = areasList,
         students = studentsList,
         isSubmitting = isSubmitting,
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
         onAddAuthorizedUser = viewModel::addAuthorizedUser,
         onRemoveAuthorizedUser = viewModel::removeAuthorizedUser,
         onRestoreBackup = viewModel::restoreBackup,

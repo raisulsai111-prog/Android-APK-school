@@ -121,7 +121,7 @@
         },
         "mobileNumber": {
           "type": "string",
-          "description": "Guardian mobile number."
+          "description": "Optional guardian mobile number (empty string if omitted; may be shared across students)."
         },
         "admissionChance": {
           "type": "string",

@@ -60,15 +60,22 @@ import com.example.data.model.UiState
 import com.example.ui.components.ErrorSection
 import com.example.ui.components.LoadingSection
 import com.example.ui.theme.ConfirmedBg
+import com.example.ui.theme.ConfirmedBgDark
 import com.example.ui.theme.ConfirmedText
+import com.example.ui.theme.ConfirmedTextDark
 import com.example.ui.theme.ConsideringBg
+import com.example.ui.theme.ConsideringBgDark
 import com.example.ui.theme.ConsideringText
+import com.example.ui.theme.ConsideringTextDark
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.NavySecondary
 import com.example.ui.theme.NavyTertiary
 import com.example.ui.theme.NotSureBg
+import com.example.ui.theme.NotSureBgDark
 import com.example.ui.theme.NotSureText
+import com.example.ui.theme.NotSureTextDark
 import com.example.ui.viewmodel.DashboardSummary
 import com.example.util.BengaliFormatters
 
@@ -81,6 +88,14 @@ fun DashboardScreen(
     onClassSelected: (String) -> Unit,
     onRetry: () -> Unit
 ) {
+    val isDark = LocalSchoolDarkTheme.current
+    val confirmedAccent = if (isDark) ConfirmedTextDark else ConfirmedText
+    val confirmedContainer = if (isDark) ConfirmedBgDark else ConfirmedBg
+    val consideringAccent = if (isDark) ConsideringTextDark else ConsideringText
+    val consideringContainer = if (isDark) ConsideringBgDark else ConsideringBg
+    val notSureAccent = if (isDark) NotSureTextDark else NotSureText
+    val notSureContainer = if (isDark) NotSureBgDark else NotSureBg
+
     when (studentsState) {
         is UiState.Loading -> LoadingSection("ড্যাশবোর্ড তথ্য লোড হচ্ছে…")
         is UiState.Error -> ErrorSection(studentsState.message, onRetry)
@@ -114,7 +129,7 @@ fun DashboardScreen(
                                     title = stringResource(id = R.string.total_students),
                                     count = summary.totalStudents,
                                     icon = Icons.Filled.Groups,
-                                    accentColor = NavyPrimary,
+                                    accentColor = MaterialTheme.colorScheme.primary,
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -122,8 +137,8 @@ fun DashboardScreen(
                                     title = stringResource(id = R.string.chance_confirmed),
                                     count = summary.confirmedCount,
                                     icon = Icons.Filled.CheckCircle,
-                                    accentColor = ConfirmedText,
-                                    containerColor = ConfirmedBg,
+                                    accentColor = confirmedAccent,
+                                    containerColor = confirmedContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -135,16 +150,16 @@ fun DashboardScreen(
                                     title = stringResource(id = R.string.chance_considering),
                                     count = summary.consideringCount,
                                     icon = Icons.Filled.Schedule,
-                                    accentColor = ConsideringText,
-                                    containerColor = ConsideringBg,
+                                    accentColor = consideringAccent,
+                                    containerColor = consideringContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 StatGridCard(
                                     title = stringResource(id = R.string.chance_not_sure),
                                     count = summary.notSureCount,
                                     icon = Icons.Filled.Cancel,
-                                    accentColor = NotSureText,
-                                    containerColor = NotSureBg,
+                                    accentColor = notSureAccent,
+                                    containerColor = notSureContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -352,6 +367,14 @@ private fun StatGridCard(
 
 @Composable
 private fun ChanceStatsCard(summary: DashboardSummary) {
+    val isDark = LocalSchoolDarkTheme.current
+    val confirmedAccent = if (isDark) ConfirmedTextDark else ConfirmedText
+    val confirmedTrack = if (isDark) ConfirmedBgDark else ConfirmedBg
+    val consideringAccent = if (isDark) ConsideringTextDark else ConsideringText
+    val consideringTrack = if (isDark) ConsideringBgDark else ConsideringBg
+    val notSureAccent = if (isDark) NotSureTextDark else NotSureText
+    val notSureTrack = if (isDark) NotSureBgDark else NotSureBg
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -374,24 +397,24 @@ private fun ChanceStatsCard(summary: DashboardSummary) {
                 count = summary.confirmedCount,
                 total = summary.totalStudents,
                 fraction = if (summary.totalStudents == 0) 0f else summary.confirmedCount.toFloat() / total,
-                barColor = ConfirmedText,
-                trackColor = ConfirmedBg
+                barColor = confirmedAccent,
+                trackColor = confirmedTrack
             )
             ChanceProgressRow(
                 label = AdmissionChance.CONSIDERING.labelBn,
                 count = summary.consideringCount,
                 total = summary.totalStudents,
                 fraction = if (summary.totalStudents == 0) 0f else summary.consideringCount.toFloat() / total,
-                barColor = ConsideringText,
-                trackColor = ConsideringBg
+                barColor = consideringAccent,
+                trackColor = consideringTrack
             )
             ChanceProgressRow(
                 label = AdmissionChance.NOT_SURE.labelBn,
                 count = summary.notSureCount,
                 total = summary.totalStudents,
                 fraction = if (summary.totalStudents == 0) 0f else summary.notSureCount.toFloat() / total,
-                barColor = NotSureText,
-                trackColor = NotSureBg
+                barColor = notSureAccent,
+                trackColor = notSureTrack
             )
         }
     }

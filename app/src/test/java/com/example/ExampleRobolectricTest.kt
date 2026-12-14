@@ -29,4 +29,11 @@ class ExampleRobolectricTest {
         assertTrue(context.resources.getResourceName(R.font.hind_siliguri_bold).contains("hind_siliguri_bold"))
         assertTrue(context.resources.getResourceName(R.font.hind_siliguri_family).contains("hind_siliguri_family"))
     }
+
+    @Test
+    fun `theme mode mapping supports system light and dark`() {
+        assertEquals(com.example.util.AppThemeMode.SYSTEM, com.example.util.AppThemeMode.fromRaw(null))
+        assertEquals(com.example.util.AppThemeMode.LIGHT, com.example.util.AppThemeMode.fromRaw("light"))
+        assertEquals(com.example.util.AppThemeMode.DARK, com.example.util.AppThemeMode.fromRaw("DARK"))
+    }
 }

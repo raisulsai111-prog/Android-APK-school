@@ -53,7 +53,9 @@ import com.example.data.model.Student
 import com.example.data.model.UiState
 import com.example.ui.components.ErrorSection
 import com.example.ui.components.LoadingSection
+import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
+import com.example.ui.theme.NavyTertiary
 import com.example.util.BengaliFormatters
 
 @Composable
@@ -148,7 +150,7 @@ fun AreaManagementScreen(
                                         .testTag("add_area_button"),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NavyPrimary,
+                                        containerColor = if (LocalSchoolDarkTheme.current) NavyTertiary else NavyPrimary,
                                         contentColor = Color.White
                                     )
                                 ) {
