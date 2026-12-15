@@ -252,6 +252,9 @@ test("Chief Admin can add/remove staff; Staff can manage students & areas but ca
   );
 
   await assertSucceeds(staffDb.collection("students").get());
+  await assertSucceeds(
+    staffDb.collection("students").where("createdAt", ">", new Date(Date.now() - 60000)).get()
+  );
 
   // Partial update preserving createdAt/createdByUid (updating class & chance)
   await assertSucceeds(

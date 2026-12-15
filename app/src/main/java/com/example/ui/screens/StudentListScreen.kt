@@ -76,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,7 +141,9 @@ fun StudentListScreen(
     onDeleteStudent: (String, () -> Unit) -> Unit,
     onNotifyMessage: (String) -> Unit,
     onRetry: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    focusStudentId: String? = null,
+    onConsumeFocusStudent: () -> Unit = {}
 ) {
     BackHandler {
         onBack()
@@ -162,6 +165,17 @@ fun StudentListScreen(
     var classDropdownExpanded by remember { mutableStateOf(false) }
     var filtersExpanded by remember { mutableStateOf(false) }
     var displayMode by remember { mutableStateOf(StudentListDisplayMode.PDF_TABLE) }
+
+    LaunchedEffect(focusStudentId, studentsState) {
+        val targetId = focusStudentId
+        if (!targetId.isNullOrBlank() && studentsState is UiState.Success) {
+            val matched = studentsState.data.firstOrNull { it.id == targetId }
+            if (matched != null) {
+                selectedStudent = matched
+            }
+            onConsumeFocusStudent()
+        }
+    }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")

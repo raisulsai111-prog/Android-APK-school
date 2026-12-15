@@ -93,4 +93,12 @@
     <string name="theme_light">হোয়াইট</string>
     <string name="theme_dark">ডার্ক</string>
     <string name="theme_menu_cd">অ্যাপের থিম পরিবর্তন করুন</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">নতুন শিক্ষার্থী ভর্তি</string>
+    <string name="notification_channel_desc">অন্য কোনো ব্যবহারকারী নতুন শিক্ষার্থী ভর্তি করালে তাৎক্ষণিক নোটিফিকেশন</string>
+    <string name="notification_section_title">ভর্তি নোটিফিকেশন</string>
+    <string name="notification_toggle_label">নতুন ভর্তির নোটিফিকেশন</string>
+    <string name="notification_test_button">টেস্ট নোটিফিকেশন পাঠান</string>
+    <string name="notification_grant_permission">নোটিফিকেশন অনুমতি দিন</string>
 </resources>

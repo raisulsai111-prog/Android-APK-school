@@ -25,9 +25,15 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
 class AuthAccessRepository(
-    private val db: FirebaseFirestore,
+    private val dbProvider: () -> FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
+    constructor(
+        db: FirebaseFirestore,
+        auth: FirebaseAuth = Firebase.auth
+    ) : this(dbProvider = { db }, auth = auth)
+
+    private val db: FirebaseFirestore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { dbProvider() }
 
     private fun requireSignedInUser(): FirebaseUser {
         return auth.currentUser

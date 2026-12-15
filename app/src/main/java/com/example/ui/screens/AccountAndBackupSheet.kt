@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -34,6 +38,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Restore
@@ -52,9 +58,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +95,10 @@ import com.example.ui.theme.LocalSchoolDarkTheme
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.NavyTertiary
 import com.example.ui.theme.OnGoldContainer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.util.AdmissionNotificationHelper
 import com.example.util.AppThemeMode
 import com.example.util.BackupManager
 import com.example.util.BackupPayload
@@ -103,6 +115,8 @@ fun AccountAndBackupSheet(
     isSubmitting: Boolean,
     themeMode: AppThemeMode,
     onThemeModeChange: (AppThemeMode) -> Unit,
+    notificationsEnabled: Boolean,
+    onNotificationsEnabledChange: (Boolean) -> Unit,
     onAddAuthorizedUser: (
         email: String,
         name: String,
@@ -122,6 +136,7 @@ fun AccountAndBackupSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = LocalSchoolDarkTheme.current
     val primaryBtnBg = if (isDark) NavyTertiary else NavyPrimary
@@ -130,6 +145,39 @@ fun AccountAndBackupSheet(
     var newUserName by remember { mutableStateOf("") }
     var pendingDeleteKey by remember { mutableStateOf<String?>(null) }
     var sheetFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var pendingTestAfterGrant by remember { mutableStateOf(false) }
+    var notificationsAllowed by remember {
+        mutableStateOf(AdmissionNotificationHelper.areNotificationsAllowed(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = AdmissionNotificationHelper.areNotificationsAllowed(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsAllowed = AdmissionNotificationHelper.areNotificationsAllowed(context)
+        if (granted && notificationsAllowed) {
+            onNotificationsEnabledChange(true)
+            if (pendingTestAfterGrant) {
+                pendingTestAfterGrant = false
+                AdmissionNotificationHelper.showTestNotification(context)
+                sheetFeedback = true to "টেস্ট নোটিফিকেশন পাঠানো হয়েছে — উপরের স্ট্যাটাস বারে দেখুন।"
+            } else {
+                sheetFeedback = true to "ভর্তি নোটিফিকেশন চালু হয়েছে।"
+            }
+        } else {
+            pendingTestAfterGrant = false
+            sheetFeedback = false to "নোটিফিকেশন পেতে ফোনের সেটিংস থেকে অনুমতি দিন।"
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -317,6 +365,147 @@ fun AccountAndBackupSheet(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Notification Settings Card
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (notificationsEnabled && notificationsAllowed) {
+                                    Icons.Filled.NotificationsActive
+                                } else {
+                                    Icons.Filled.NotificationsOff
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(id = R.string.notification_section_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when {
+                                        !notificationsEnabled -> "বন্ধ আছে"
+                                        !notificationsAllowed -> "নোটিফিকেশন অনুমতি প্রয়োজন"
+                                        else -> "সক্রিয় • নতুন ভর্তি হলেই নোটিফিকেশন আসবে"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (notificationsEnabled && !notificationsAllowed) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = notificationsEnabled,
+                            onCheckedChange = { checked ->
+                                onNotificationsEnabledChange(checked)
+                                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !AdmissionNotificationHelper.hasPostNotificationsPermission(context)
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (checked) {
+                                    notificationsAllowed = AdmissionNotificationHelper.areNotificationsAllowed(context)
+                                    sheetFeedback = true to "ভর্তি নোটিফিকেশন চালু আছে।"
+                                } else {
+                                    sheetFeedback = true to "ভর্তি নোটিফিকেশন বন্ধ করা হয়েছে।"
+                                }
+                            },
+                            modifier = Modifier.testTag("notification_enable_switch")
+                        )
+                    }
+
+                    Text(
+                        text = "আপনি বা অন্য কোনো ব্যবহারকারী নতুন শিক্ষার্থী ভর্তি করালেই শিক্ষার্থীর নাম ও শ্রেণিসহ তাৎক্ষণিক নোটিফিকেশন পাবেন (অ্যাপ মিনিমাইজ থাকলে সাথে সাথে এবং বন্ধ থাকলে ব্যাকগ্রাউন্ড সিঙ্কে)।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (notificationsEnabled && !notificationsAllowed) {
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !AdmissionNotificationHelper.hasPostNotificationsPermission(context)
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                    context.startActivity(settingsIntent)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("grant_notification_permission_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryBtnBg,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(id = R.string.notification_grant_permission))
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !AdmissionNotificationHelper.hasPostNotificationsPermission(context)
+                            ) {
+                                pendingTestAfterGrant = true
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else if (!AdmissionNotificationHelper.areNotificationsAllowed(context)) {
+                                val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                                context.startActivity(settingsIntent)
+                            } else {
+                                val sent = AdmissionNotificationHelper.showTestNotification(context)
+                                sheetFeedback = if (sent) {
+                                    true to "টেস্ট নোটিফিকেশন পাঠানো হয়েছে — স্ট্যাটাস বারে দেখুন।"
+                                } else {
+                                    false to "নোটিফিকেশন পাঠানো যায়নি — অনুগ্রহ করে অনুমতি পরীক্ষা করুন।"
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("test_notification_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(id = R.string.notification_test_button))
                     }
                 }
             }

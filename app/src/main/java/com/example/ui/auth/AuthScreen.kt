@@ -81,7 +81,7 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { lazy { CredentialManager.create(context) } }
     val isDark = LocalSchoolDarkTheme.current
 
     var isLoading by remember { mutableStateOf(false) }
@@ -90,7 +90,7 @@ fun AuthScreen(
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
-            credentialManager = credentialManager,
+            credentialManager = credentialManager.value,
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {},
             scope = scope
@@ -315,7 +315,7 @@ fun AuthScreen(
                             isLoading = true
                             onGoogleSignInClicked(
                                 context = context,
-                                credentialManager = credentialManager,
+                                credentialManager = credentialManager.value,
                                 onAuthSuccess = {
                                     isLoading = false
                                     onAuthSuccess()

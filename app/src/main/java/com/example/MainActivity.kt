@@ -1,9 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +22,10 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -75,20 +83,37 @@ import com.example.ui.screens.StudentListScreen
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.SchoolTheme
 import com.example.ui.viewmodel.AdmissionsViewModel
+import androidx.compose.material3.TextButton
 import com.example.ui.viewmodel.AppTab
+import com.example.util.AdmissionNotificationHelper
 import com.example.util.AppThemeMode
 import com.example.util.NetworkMonitor
+import com.example.util.NotificationPreferences
+import com.example.util.NotificationPrefsState
 import com.example.util.ThemePreferences
+import com.example.worker.AdmissionSyncWorker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+data class NotificationNavTarget(
+    val openStudentList: Boolean = false,
+    val focusStudentId: String? = null
+)
+
 class MainActivity : ComponentActivity() {
+    private val notificationTargetFlow = MutableStateFlow(NotificationNavTarget())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        extractNotificationTarget(intent)?.let { notificationTargetFlow.value = it }
+
         setContent {
             val context = LocalContext.current
             val themePrefs = remember(context.applicationContext) {
@@ -97,6 +122,7 @@ class MainActivity : ComponentActivity() {
             val themeMode by themePrefs.themeModeFlow.collectAsStateWithLifecycle(
                 initialValue = AppThemeMode.SYSTEM
             )
+            val notificationTarget by notificationTargetFlow.collectAsStateWithLifecycle()
             val appScope = rememberCoroutineScope()
             val updateThemeMode: (AppThemeMode) -> Unit = remember(themePrefs, appScope) {
                 { newMode ->
@@ -108,9 +134,33 @@ class MainActivity : ComponentActivity() {
             SchoolTheme(themeMode = themeMode) {
                 AppContent(
                     themeMode = themeMode,
-                    onThemeModeChange = updateThemeMode
+                    onThemeModeChange = updateThemeMode,
+                    notificationTarget = notificationTarget,
+                    onConsumeNotificationTarget = {
+                        notificationTargetFlow.value = NotificationNavTarget()
+                    }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNotificationTarget(intent)?.let { notificationTargetFlow.value = it }
+    }
+
+    private fun extractNotificationTarget(intent: Intent?): NotificationNavTarget? {
+        if (intent == null) return null
+        val openTab = intent.getStringExtra(AdmissionNotificationHelper.EXTRA_OPEN_TAB)
+        val studentId = intent.getStringExtra(AdmissionNotificationHelper.EXTRA_STUDENT_ID)
+        return if (openTab == AdmissionNotificationHelper.TAB_STUDENT_LIST || !studentId.isNullOrBlank()) {
+            NotificationNavTarget(
+                openStudentList = true,
+                focusStudentId = studentId
+            )
+        } else {
+            null
         }
     }
 }
@@ -157,7 +207,9 @@ private val mainDestinations = listOf(
 @Composable
 fun AppContent(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    onThemeModeChange: (AppThemeMode) -> Unit = {}
+    onThemeModeChange: (AppThemeMode) -> Unit = {},
+    notificationTarget: NotificationNavTarget = NotificationNavTarget(),
+    onConsumeNotificationTarget: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val firebaseAuth = remember {
@@ -208,13 +260,14 @@ fun AppContent(
                             "APPLICATION_KEY missing from CreationExtras"
                         }
                         val databaseId = app.getString(R.string.firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
+                        val dbProvider = { FirebaseFirestore.getInstance(databaseId) }
                         AdmissionsViewModel(
-                            admissionsRepository = AdmissionsRepository(db),
-                            authAccessRepository = AuthAccessRepository(db),
+                            admissionsRepository = AdmissionsRepository(dbProvider = dbProvider),
+                            authAccessRepository = AuthAccessRepository(dbProvider = dbProvider),
                             networkMonitor = networkMonitor,
                             currentUserId = uid,
-                            ownsNetworkMonitor = false
+                            ownsNetworkMonitor = false,
+                            appContext = app.applicationContext
                         )
                     }
                 }
@@ -222,7 +275,9 @@ fun AppContent(
             AuthenticatedAppShell(
                 viewModel = viewModel,
                 themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange
+                onThemeModeChange = onThemeModeChange,
+                notificationTarget = notificationTarget,
+                onConsumeNotificationTarget = onConsumeNotificationTarget
             )
         }
     }
@@ -232,18 +287,29 @@ fun AppContent(
 private fun AuthenticatedAppShell(
     viewModel: AdmissionsViewModel,
     themeMode: AppThemeMode,
-    onThemeModeChange: (AppThemeMode) -> Unit
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    notificationTarget: NotificationNavTarget,
+    onConsumeNotificationTarget: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) { lazy { CredentialManager.create(context) } }
+    val notificationPrefsRepo = remember(context.applicationContext) {
+        NotificationPreferences(context.applicationContext)
+    }
+    val notificationPrefs by notificationPrefsRepo.stateFlow.collectAsStateWithLifecycle(
+        initialValue = NotificationPrefsState()
+    )
 
     val accessState by viewModel.accessState.collectAsStateWithLifecycle()
 
-    val performLogout = remember(viewModel, credentialManager, scope) {
+    val performLogout = remember(viewModel, credentialManager, scope, context.applicationContext) {
         {
+            scope.launch(Dispatchers.IO) {
+                AdmissionSyncWorker.cancel(context.applicationContext)
+            }
             viewModel.stopListeners()
-            signOut(credentialManager = credentialManager, scope = scope)
+            signOut(credentialManager = credentialManager.value, scope = scope)
         }
     }
 
@@ -264,6 +330,43 @@ private fun AuthenticatedAppShell(
         is AccessState.Authorized -> {
             val snackbarHostState = remember { SnackbarHostState() }
             var showAccountSheet by remember { mutableStateOf(false) }
+            var pendingFocusStudentId by remember { mutableStateOf<String?>(null) }
+            var showNotificationRationaleDialog by remember { mutableStateOf(false) }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    viewModel.notifyMessage("নতুন শিক্ষার্থী ভর্তি নোটিফিকেশন চালু হয়েছে।")
+                }
+            }
+
+            // One-time notification permission prompt on Android 13+ after authorization & prefs load
+            LaunchedEffect(
+                notificationPrefs.isLoaded,
+                notificationPrefs.permissionPromptShown,
+                notificationPrefs.notificationsEnabled
+            ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    notificationPrefs.isLoaded &&
+                    notificationPrefs.notificationsEnabled &&
+                    !notificationPrefs.permissionPromptShown &&
+                    !AdmissionNotificationHelper.hasPostNotificationsPermission(context)
+                ) {
+                    delay(350L)
+                    showNotificationRationaleDialog = true
+                }
+            }
+
+            // Deep-link to newly admitted student when user taps an admission notification
+            LaunchedEffect(notificationTarget) {
+                if (notificationTarget.openStudentList) {
+                    viewModel.clearListFilters()
+                    viewModel.selectTab(AppTab.STUDENT_LIST)
+                    pendingFocusStudentId = notificationTarget.focusStudentId
+                    onConsumeNotificationTarget()
+                }
+            }
 
             LaunchedEffect(viewModel) {
                 viewModel.snackbarMessages.collect { msg ->
@@ -301,11 +404,58 @@ private fun AuthenticatedAppShell(
 
                     MainTabHost(
                         viewModel = viewModel,
+                        focusStudentId = pendingFocusStudentId,
+                        onConsumeFocusStudent = { pendingFocusStudentId = null },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                     )
                 }
+            }
+
+            if (showNotificationRationaleDialog) {
+                AlertDialog(
+                    onDismissRequest = {
+                        showNotificationRationaleDialog = false
+                        scope.launch { notificationPrefsRepo.setPermissionPromptShown(true) }
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    title = {
+                        Text("ভর্তি নোটিফিকেশন চালু করুন")
+                    },
+                    text = {
+                        Text("অন্য কোনো ব্যবহারকারী নতুন শিক্ষার্থী ভর্তি করালে সাথে সাথে শিক্ষার্থীর নাম ও শ্রেণিসহ নোটিফিকেশন পেতে অনুগ্রহ করে নোটিফিকেশন অনুমতি দিন।")
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showNotificationRationaleDialog = false
+                                scope.launch { notificationPrefsRepo.setPermissionPromptShown(true) }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                        ) {
+                            Text("অনুমতি দিন")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                showNotificationRationaleDialog = false
+                                scope.launch { notificationPrefsRepo.setPermissionPromptShown(true) }
+                            }
+                        ) {
+                            Text("পরে করব")
+                        }
+                    }
+                )
             }
 
             if (showAccountSheet) {
@@ -314,6 +464,17 @@ private fun AuthenticatedAppShell(
                     access = access,
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
+                    notificationsEnabled = notificationPrefs.notificationsEnabled,
+                    onNotificationsEnabledChange = { enabled ->
+                        scope.launch(Dispatchers.IO) {
+                            notificationPrefsRepo.setNotificationsEnabled(enabled)
+                            if (enabled) {
+                                AdmissionSyncWorker.schedule(context.applicationContext)
+                            } else {
+                                AdmissionSyncWorker.cancel(context.applicationContext)
+                            }
+                        }
+                    },
                     onLogout = {
                         showAccountSheet = false
                         performLogout()
@@ -419,6 +580,8 @@ private fun SideNavigationRailSection(viewModel: AdmissionsViewModel) {
 @Composable
 private fun MainTabHost(
     viewModel: AdmissionsViewModel,
+    focusStudentId: String?,
+    onConsumeFocusStudent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
@@ -426,7 +589,11 @@ private fun MainTabHost(
         when (currentTab) {
             AppTab.DASHBOARD -> DashboardTabContent(viewModel)
             AppTab.ADD_STUDENT -> AddEditStudentTabContent(viewModel)
-            AppTab.STUDENT_LIST -> StudentListTabContent(viewModel)
+            AppTab.STUDENT_LIST -> StudentListTabContent(
+                viewModel = viewModel,
+                focusStudentId = focusStudentId,
+                onConsumeFocusStudent = onConsumeFocusStudent
+            )
             AppTab.AREAS -> AreaManagementTabContent(viewModel)
         }
     }
@@ -490,7 +657,11 @@ private fun AddEditStudentTabContent(viewModel: AdmissionsViewModel) {
 }
 
 @Composable
-private fun StudentListTabContent(viewModel: AdmissionsViewModel) {
+private fun StudentListTabContent(
+    viewModel: AdmissionsViewModel,
+    focusStudentId: String? = null,
+    onConsumeFocusStudent: () -> Unit = {}
+) {
     val studentsState by viewModel.studentsState.collectAsStateWithLifecycle()
     val filteredStudents by viewModel.filteredStudents.collectAsStateWithLifecycle()
     val areasState by viewModel.areasState.collectAsStateWithLifecycle()
@@ -518,7 +689,9 @@ private fun StudentListTabContent(viewModel: AdmissionsViewModel) {
         onDeleteStudent = viewModel::deleteStudent,
         onNotifyMessage = viewModel::notifyMessage,
         onRetry = { viewModel.verifyAccess() },
-        onBack = { viewModel.selectTab(AppTab.DASHBOARD) }
+        onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
+        focusStudentId = focusStudentId,
+        onConsumeFocusStudent = onConsumeFocusStudent
     )
 }
 
@@ -548,6 +721,8 @@ private fun AccountSheetHost(
     access: AccessState.Authorized,
     themeMode: AppThemeMode,
     onThemeModeChange: (AppThemeMode) -> Unit,
+    notificationsEnabled: Boolean,
+    onNotificationsEnabledChange: (Boolean) -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -569,6 +744,8 @@ private fun AccountSheetHost(
         isSubmitting = isSubmitting,
         themeMode = themeMode,
         onThemeModeChange = onThemeModeChange,
+        notificationsEnabled = notificationsEnabled,
+        onNotificationsEnabledChange = onNotificationsEnabledChange,
         onAddAuthorizedUser = viewModel::addAuthorizedUser,
         onRemoveAuthorizedUser = viewModel::removeAuthorizedUser,
         onRestoreBackup = viewModel::restoreBackup,

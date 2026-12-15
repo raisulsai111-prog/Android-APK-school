@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -15,9 +16,12 @@ import com.example.data.model.UserRole
 import com.example.data.repository.AdmissionsRepository
 import com.example.data.repository.AuthAccessRepository
 import com.example.data.repository.friendlyBengaliError
+import com.example.util.AdmissionNotificationCoordinator
+import com.example.util.AdmissionNotificationHelper
 import com.example.util.BackupPayload
 import com.example.util.BengaliFormatters
 import com.example.util.NetworkMonitor
+import com.example.worker.AdmissionSyncWorker
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +39,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppTab {
     DASHBOARD,
@@ -58,7 +63,8 @@ class AdmissionsViewModel(
     private val authAccessRepository: AuthAccessRepository,
     private val networkMonitor: NetworkMonitor,
     private val currentUserId: String,
-    private val ownsNetworkMonitor: Boolean = true
+    private val ownsNetworkMonitor: Boolean = true,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val _accessState = MutableStateFlow<AccessState>(AccessState.Checking)
@@ -175,11 +181,24 @@ class AdmissionsViewModel(
     fun verifyAccess() {
         viewModelScope.launch {
             _accessState.value = AccessState.Checking
-            val result = authAccessRepository.resolveOrBootstrapAccess()
+            val result = withContext(Dispatchers.IO) {
+                authAccessRepository.resolveOrBootstrapAccess()
+            }
             _accessState.value = result
             if (result is AccessState.Authorized) {
+                appContext?.let { ctx ->
+                    launch(Dispatchers.IO) {
+                        AdmissionNotificationHelper.ensureNotificationChannel(ctx)
+                        AdmissionSyncWorker.schedule(ctx)
+                    }
+                }
                 startAuthorizedListeners(result.role)
             } else {
+                appContext?.let { ctx ->
+                    launch(Dispatchers.IO) {
+                        AdmissionSyncWorker.cancel(ctx)
+                    }
+                }
                 stopListeners()
             }
         }
@@ -200,7 +219,16 @@ class AdmissionsViewModel(
                             Log.w(TAG, "Error observing students", rootError)
                             emit(UiState.Error(friendlyBengaliError(rootError)))
                         }
-                        .collect { _studentsState.value = it }
+                        .collect { state ->
+                            _studentsState.value = state
+                            if (state is UiState.Success && appContext != null) {
+                                AdmissionNotificationCoordinator.processStudents(
+                                    context = appContext,
+                                    currentUid = currentUserId,
+                                    students = state.data
+                                )
+                            }
+                        }
                 }
                 launch {
                     admissionsRepository.observeAreas()
